@@ -1,7 +1,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;500;600;700;800&display=swap">
-<link rel="stylesheet" href="{{ asset('css/app.css') }}?v=14">
+<link rel="stylesheet" href="{{ asset('css/app.css') }}?v=15">
 {{-- تطبيق الهاتف (PWA) --}}
 <link rel="manifest" href="/manifest.json">
 <meta name="theme-color" content="#1f3a5f">

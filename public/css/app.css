@@ -236,7 +236,12 @@ body:not(.menu-open) .petal {
 @media (min-width: 900px) {
   .bank { padding: 30px; min-height: 230px; }
   .bank-amount { font-size: 60px; }
-  .quick { max-width: 520px; }
+  /* الشاشات العريضة: بطاقات أكبر في المنتصف بعرض الصفحة */
+  .quick { gap: 14px; }
+  .quick a { padding: 20px 12px 16px; gap: 12px; border-radius: 20px; background: var(--surface); border: 1px solid var(--line); font-size: 15.5px; font-weight: 700; color: var(--ink); transition: border-color .15s, box-shadow .15s, transform .15s; }
+  .quick a:hover { border-color: var(--p-200); box-shadow: 0 10px 26px rgba(15, 31, 51, .08); transform: translateY(-2px); }
+  .quick span { width: 64px; height: 64px; border-radius: 20px; border: 0; background: var(--p-50); }
+  .quick span svg { width: 26px; height: 26px; }
 }
 
 /* ---------- رأس ملون (غير مستخدم حالياً) ---------- */
