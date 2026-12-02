@@ -23,7 +23,6 @@
         @else
             <ul class="list" id="members">
                 @foreach ($members as $m)
-                    @php $due = max(0, ($m->expected_total ?? 0) - ($m->paid_total ?? 0)); @endphp
                     <li class="item member-item" data-search="{{ $m->name }} {{ $m->phone }}">
                         <a href="{{ route('members.statement', $m) }}" class="avatar">{{ mb_substr(trim(preg_replace('/^(عبد\s*)?(ال)?/u', '', trim($m->name))), 0, 1) }}</a>
                         <a href="{{ route('members.statement', $m) }}" class="body">
@@ -40,14 +39,6 @@
                                 </div>
                             @endif
                         </a>
-                        <div class="end" style="margin-inline-end:4px">
-                            @if ($due > 0)
-                                <div class="amount minus num">@money($due)</div>
-                                <div class="sub">متبقي</div>
-                            @else
-                                <span class="badge b-paid">مسدد</span>
-                            @endif
-                        </div>
                         <div class="row member-acts" style="gap:6px">
                             <a class="icon-btn sm" href="{{ route('members.statement', $m) }}" aria-label="كشف الحساب" data-tip="كشف الحساب">@include('partials.icon', ['name' => 'file'])</a>
                             <button type="button" class="icon-btn sm" aria-label="مشاركة الكشف" data-tip="مشاركة الكشف"

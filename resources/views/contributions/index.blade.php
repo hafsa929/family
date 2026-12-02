@@ -34,39 +34,54 @@
         </div>
     @endif
 
-    {{-- الفلاتر --}}
-    <form method="GET" action="{{ route('contributions') }}" class="filters">
-        <div class="input-icon search">
-            @include('partials.icon', ['name' => 'search'])
-            <input class="input" type="search" name="search" value="{{ $filters['search'] }}" placeholder="بحث باسم العضو">
-        </div>
-        <select class="input" name="month" data-autosubmit>
-            <option value="">كل الأشهر</option>
-            @foreach ($months as $m)
-                <option value="{{ $m->month }}" @selected($filters['month'] === $m->month)>@month($m->month)</option>
-            @endforeach
-        </select>
-        <select class="input" name="year" data-autosubmit>
-            <option value="">كل السنوات</option>
-            @foreach ($years as $y)
-                <option value="{{ $y }}" @selected($filters['year'] === $y)>{{ $y }}</option>
-            @endforeach
-        </select>
-        <select class="input" name="status" data-autosubmit>
-            <option value="">كل الحالات</option>
-            <option value="unpaid" @selected($filters['status'] === 'unpaid')>غير مدفوع</option>
-            <option value="partial" @selected($filters['status'] === 'partial')>جزئي</option>
-            <option value="paid" @selected($filters['status'] === 'paid')>مدفوع</option>
-        </select>
-    </form>
+    {{-- الفلاتر: في الهاتف تظهر عند الضغط على «تصفية» --}}
+    @php $activeFilters = collect([$filters['year'], $filters['status'], $range ? 1 : null])->filter()->count(); @endphp
+    <div class="filter-wrap" id="filterWrap">
+        <form method="GET" action="{{ route('contributions') }}" class="filters">
+            <div class="filter-top">
+                <div class="input-icon search">
+                    @include('partials.icon', ['name' => 'search'])
+                    <input class="input" type="search" name="search" value="{{ $filters['search'] }}" placeholder="بحث باسم العضو">
+                </div>
+                <button type="button" class="filter-toggle" aria-expanded="false" aria-controls="filterWrap">
+                    @include('partials.icon', ['name' => 'sliders'])
+                    <span>تصفية</span>
+                    @if ($activeFilters)<b class="num">{{ $activeFilters }}</b>@endif
+                </button>
+            </div>
+            <div class="filter-panel">
+                <select class="input" name="month" data-autosubmit aria-label="الشهر">
+                    <option value="">كل الأشهر</option>
+                    @foreach ($months as $m)
+                        <option value="{{ $m->month }}" @selected($filters['month'] === $m->month)>@month($m->month)</option>
+                    @endforeach
+                </select>
+                <select class="input" name="year" data-autosubmit aria-label="السنة">
+                    <option value="">كل السنوات</option>
+                    @foreach ($years as $y)
+                        <option value="{{ $y }}" @selected($filters['year'] === $y)>{{ $y }}</option>
+                    @endforeach
+                </select>
+                <select class="input" name="status" data-autosubmit aria-label="الحالة">
+                    <option value="">كل الحالات</option>
+                    <option value="unpaid" @selected($filters['status'] === 'unpaid')>غير مدفوع</option>
+                    <option value="partial" @selected($filters['status'] === 'partial')>جزئي</option>
+                    <option value="paid" @selected($filters['status'] === 'paid')>مدفوع</option>
+                </select>
+            </div>
+        </form>
 
-    {{-- فلترة بفترة: من شهر إلى شهر --}}
-    <form method="GET" action="{{ route('contributions') }}" class="range-filter">
-        <input type="hidden" name="month" value="">
-        <label class="field"><span>من شهر</span><input class="input" type="month" name="from_month" value="{{ $filters['from_month'] }}" required></label>
-        <label class="field"><span>إلى شهر</span><input class="input" type="month" name="to_month" value="{{ $filters['to_month'] }}" required></label>
-        <button class="btn btn-ghost" type="submit">عرض الفترة</button>
-    </form>
+        {{-- فترة: من شهر إلى شهر --}}
+        <form method="GET" action="{{ route('contributions') }}" class="range-filter filter-panel">
+            <input type="hidden" name="month" value="">
+            <label class="field"><span>من شهر</span><input class="input" type="month" name="from_month" value="{{ $filters['from_month'] }}" required></label>
+            <label class="field"><span>إلى شهر</span><input class="input" type="month" name="to_month" value="{{ $filters['to_month'] }}" required></label>
+            <button class="btn btn-ghost" type="submit">عرض الفترة</button>
+        </form>
+        @if ($activeFilters)
+            <a class="filter-clear filter-panel" href="{{ route('contributions') }}">مسح التصفية</a>
+        @endif
+    </div>
 
     {{-- المجاميع --}}
     <div class="muted small" style="margin-bottom:-8px">{{ $totalTitle }}</div>

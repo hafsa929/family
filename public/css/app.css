@@ -568,8 +568,6 @@ textarea.input { min-height: 90px; resize: vertical; }
 .form-grid { display: grid; gap: 14px; }
 @media (min-width: 600px) { .form-grid.two { grid-template-columns: 1fr 1fr; } .form-grid .full { grid-column: 1 / -1; } }
 
-.filters { display: grid; gap: 10px; grid-template-columns: 1fr 1fr; }
-.filters .search, .filters > :last-child { grid-column: 1 / -1; }
 @media (min-width: 900px) { .filters { grid-template-columns: 2fr 1fr 1fr 1fr; } .filters .search, .filters > :last-child { grid-column: auto; } }
 
 .seg { display: grid; grid-auto-flow: column; gap: 4px; padding: 4px; background: var(--soft); border-radius: 14px; }
@@ -683,9 +681,6 @@ dialog :focus:not(:focus-visible) { outline: none; }
 .doc-foot { text-align: center; color: var(--muted); font-size: 12.5px; line-height: 1.8; padding: 6px 0; }
 .hero .meta b { font-weight: 700; }
 
-.range-filter { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; align-items: end; }
-.range-filter .btn { grid-column: 1 / -1; }
-@media (min-width: 900px) { .range-filter { grid-template-columns: 1fr 1fr auto; } .range-filter .btn { grid-column: auto; } }
 .rownum { display: inline-grid; place-items: center; min-width: 24px; height: 24px; padding: 0 6px; margin-inline-end: 4px; border-radius: 8px; background: var(--p-50); color: var(--p); font-size: 12px; font-weight: 700; }
 .paid-flag { display: inline-flex; align-items: center; padding: 0 12px; min-height: 36px; border-radius: 11px; background: var(--ok-soft); color: var(--ok); font-size: 13px; font-weight: 700; }
 .crow.total { background: var(--p-50); border-top: 2px solid var(--p-100); border-radius: 0 0 var(--r-lg) var(--r-lg); }
@@ -827,6 +822,7 @@ dialog :focus:not(:focus-visible) { outline: none; }
 /* تلميح يظهر عند الوقوف على الأيقونة */
 [data-tip] { position: relative; }
 [data-tip]::after {
+  font-family: var(--body); font-size: 12.5px; font-weight: 600; letter-spacing: 0;
   content: attr(data-tip);
   position: absolute; bottom: calc(100% + 8px); left: 50%; transform: translate(-50%, 4px);
   padding: 5px 10px; border-radius: 8px;
@@ -877,3 +873,35 @@ dialog.ask[open] { animation: ask-in .18s ease-out; }
 .ask-acts { display: flex; gap: 10px; margin-top: 20px; }
 .ask-acts .btn { flex: 1; }
 @media (prefers-reduced-motion: reduce) { dialog.ask[open] { animation: none; } }
+
+/* ===== فلاتر الاشتراكات ===== */
+.filter-wrap { display: grid; gap: 10px; }
+.filters { display: grid; gap: 10px; }
+.filter-top { display: flex; gap: 8px; }
+.filter-top .search { flex: 1; min-width: 0; }
+.filter-toggle { flex: none; display: inline-flex; align-items: center; gap: 6px; padding: 0 14px; min-height: 48px; border-radius: 14px; border: 1px solid var(--line); background: var(--surface); color: var(--ink); font: inherit; font-weight: 700; font-size: 14px; cursor: pointer; }
+.filter-toggle svg { width: 19px; height: 19px; color: var(--p); }
+.filter-toggle b { min-width: 20px; height: 20px; padding: 0 6px; border-radius: 99px; background: var(--p); color: #fff; font-size: 12px; display: grid; place-items: center; }
+.filter-wrap.open .filter-toggle { background: var(--p); color: #fff; border-color: var(--p); }
+.filter-wrap.open .filter-toggle svg { color: #fff; }
+.filter-wrap.open .filter-toggle b { background: #fff; color: var(--p); }
+.filter-panel { display: none; }
+.filter-wrap.open .filter-panel { display: grid; }
+div.filter-panel { grid-template-columns: repeat(3, 1fr); gap: 8px; }
+div.filter-panel .input { padding-inline: 10px; font-size: 14px; }
+.range-filter { grid-template-columns: 1fr 1fr; gap: 8px; align-items: end; }
+.range-filter .field span { font-size: 12px; }
+.range-filter .btn { grid-column: 1 / -1; min-height: 42px; }
+.filter-clear { justify-self: center; font-size: 13.5px; font-weight: 700; color: var(--p); padding: 2px 8px; }
+.filter-wrap.open .filter-clear { display: block; }
+@media (min-width: 900px) {
+  .filter-toggle { display: none; }
+  .filter-panel, .filter-wrap .filter-panel { display: grid; }
+  .filter-clear { display: block; }
+  .filters { grid-template-columns: 2fr 3fr; align-items: center; }
+  .range-filter { grid-template-columns: 1fr 1fr auto; }
+  .range-filter .btn { grid-column: auto; }
+}
+
+/* الأزرار لا ترث الخط افتراضياً في المتصفح */
+button, input, select, textarea { font-family: inherit; }

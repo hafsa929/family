@@ -46,6 +46,15 @@
     });
   });
 
+  // زر «تصفية» يفتح ويغلق لوحة الفلاتر في الهاتف
+  document.querySelectorAll('.filter-toggle').forEach((btn) => {
+    const wrap = btn.closest('.filter-wrap');
+    btn.addEventListener('click', () => {
+      const open = wrap.classList.toggle('open');
+      btn.setAttribute('aria-expanded', open);
+    });
+  });
+
   // إرسال النموذج تلقائياً عند تغيير القائمة
   document.querySelectorAll('[data-autosubmit]').forEach((el) => {
     el.addEventListener('change', () => el.form.submit());
