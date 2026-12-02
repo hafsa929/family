@@ -1,0 +1,68 @@
+@extends('reports._paper')
+
+@php
+    $remaining = $expected - $paid;
+    $pct = $expected > 0 ? min(100, round($paid / $expected * 100)) : 0;
+@endphp
+
+@section('doc_title', 'كشف حساب عضو')
+@section('doc_no', 'ST-'.str_pad($member->id, 4, '0', STR_PAD_LEFT).'-'.\App\Support\Format::now()->format('Ymd'))
+@section('doc_sub', 'بيان تفصيلي للاشتراكات والحركة المالية للعضو '.$member->name)
+@section('doc_note', 'هذا الكشف صادر من النظام ويحتوي على البيانات المالية المسجلة للعضو حتى تاريخ إصداره. — كشف حساب: '.$member->name)
+
+@section('doc')
+    <h2 class="doc-h">بيانات العضو</h2>
+    <table class="kv">
+        <tr><th>اسم العضو</th><td>{{ $member->name }}</td><th>رقم الهاتف</th><td class="num">{{ $member->phone ?? '-' }}</td></tr>
+        <tr><th>حالة العضو</th><td>{{ $member->status === 'active' ? 'نشط' : 'متوقف' }}</td><th>اسم المصرف</th><td>{{ $member->bank_name ?: '-' }}</td></tr>
+        <tr><th>رقم الحساب المصرفي</th><td class="num">{{ $member->account_number ?: '-' }}</td><th>IBAN</th><td class="num" dir="ltr" style="text-align:right">{{ $member->iban ?: '-' }}</td></tr>
+    </table>
+
+    <h2 class="doc-h">الملخص المالي</h2>
+    <div class="sum-boxes">
+        <div><span>إجمالي المطلوب</span><b class="num">@money2($expected)</b><small>د.ل</small></div>
+        <div><span>إجمالي المدفوع</span><b class="num">@money2($paid)</b><small>د.ل</small></div>
+        <div class="hl"><span>إجمالي المتبقي</span><b class="num">@money2($remaining)</b><small>د.ل</small></div>
+        <div><span>نسبة السداد</span><b class="num">{{ $pct }}%</b><small>{{ $contributions->where('status', 'paid')->count() }} من {{ $contributions->count() }} شهر</small></div>
+    </div>
+
+    <h2 class="doc-h">تفاصيل الاشتراكات</h2>
+    <table class="grid-t">
+        <thead><tr><th>#</th><th>الشهر</th><th>المبلغ المطلوب</th><th>المبلغ المدفوع</th><th>المتبقي</th><th>الحالة</th></tr></thead>
+        <tbody>
+            @forelse ($contributions as $c)
+                <tr>
+                    <td class="num">{{ $loop->iteration }}</td>
+                    <td>@month($c->month)</td>
+                    <td class="num">@money2($c->expected_amount)</td>
+                    <td class="num">@money2($c->paid_amount)</td>
+                    <td class="num">@money2($c->expected_amount - $c->paid_amount)</td>
+                    <td><span class="st st-{{ $c->status }}">{{ \App\Support\Format::statusLong($c->status) }}</span></td>
+                </tr>
+            @empty
+                <tr><td colspan="6" class="empty-row">لا توجد اشتراكات مسجلة لهذا العضو.</td></tr>
+            @endforelse
+        </tbody>
+        @if ($contributions->isNotEmpty())
+            <tfoot><tr><td colspan="2">الإجمالي (د.ل)</td><td class="num">@money2($expected)</td><td class="num">@money2($paid)</td><td class="num">@money2($remaining)</td><td></td></tr></tfoot>
+        @endif
+    </table>
+
+    <h2 class="doc-h">الحركة المالية</h2>
+    <table class="grid-t">
+        <thead><tr><th>#</th><th>التاريخ</th><th>طريقة الدفع</th><th>المبلغ (د.ل)</th><th>البيان</th></tr></thead>
+        <tbody>
+            @forelse ($transactions as $t)
+                <tr>
+                    <td class="num">{{ $loop->iteration }}</td>
+                    <td class="num" dir="ltr" style="text-align:right;white-space:nowrap">{{ \App\Support\Format::local($t->created_at)->format('Y-m-d H:i') }}</td>
+                    <td>{{ \App\Support\Format::method($t->payment_method) }}</td>
+                    <td class="num">@money2($t->amount)</td>
+                    <td class="wrap">{{ $t->description ?? '-' }}</td>
+                </tr>
+            @empty
+                <tr><td colspan="5" class="empty-row">لا توجد عمليات مالية مسجلة.</td></tr>
+            @endforelse
+        </tbody>
+    </table>
+@endsection

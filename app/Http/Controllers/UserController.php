@@ -2,149 +2,116 @@
 
 namespace App\Http\Controllers;
 
-use App\Models\User;
-use Illuminate\Http\Request;
 use App\Models\Contribution;
 use App\Models\Transaction;
-use Illuminate\Support\Facades\Hash;
-use Mpdf\Mpdf;
+use App\Models\User;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\URL;
+use Illuminate\Validation\Rule;
 
 class UserController extends Controller
 {
-  
-public function index()
-{
-    // جلب الأعضاء فقط واستبعاد حساب المدير
-    $users = User::where('is_admin', false)
-        ->orderBy('id', 'asc')
-        ->get();
+    public function index()
+    {
+        $members = User::members()
+            ->withSum('contributions as expected_total', 'expected_amount')
+            ->withSum('contributions as paid_total', 'paid_amount')
+            ->orderBy('id')
+            ->get();
 
-    $contributions = Contribution::with('user')
-        ->where('month', date('Y-m'))
-        ->get();
-
-    return view('tables', compact('users', 'contributions'));
-}
-
-
-public function store(Request $request)
-{
-    $request->validate([
-    'name' => 'required|string|max:255',
-    'phone' => 'required|digits:10',
-    'status' => 'required',
-    'account_number' => 'nullable|string|max:50',
-    'bank_name' => 'nullable|string|max:255',
-    'iban' => 'nullable|string|max:50',
-]);
-
-    // إضافة العضو
-    $user = User::create([
-    'name' => $request->name,
-    'phone' => $request->phone,
-    'status' => $request->status,
-    'account_number' => $request->account_number,
-    'bank_name' => $request->bank_name,
-    'iban' => $request->iban,
-    'is_admin' => false,
-]);
-
-    // جلب جميع الأشهر الموجودة مع قيمة الاشتراك
-    $months = Contribution::select('month', 'expected_amount')
-        ->distinct()
-        ->get();
-
-    // إنشاء اشتراك للعضو الجديد في جميع الأشهر الموجودة
-    foreach ($months as $month) {
-
-        Contribution::create([
-            'user_id' => $user->id,
-            'month' => $month->month,
-            'expected_amount' => $month->expected_amount,
-            'paid_amount' => 0,
-            'status' => 'unpaid',
-        ]);
-
+        return view('members.index', compact('members'));
     }
 
-    return redirect()->back()->with('success', 'تم إضافة العضو بنجاح');
-}
+    public function store(Request $request)
+    {
+        $data = $this->validated($request);
 
-public function update(Request $request, $id)
-{
-    $request->validate([
-        'name' => 'required|string|max:255',
-        'phone' => 'required|digits:10',
-        'status' => 'required',
-        'account_number' => 'nullable|string|max:50',
-        'bank_name' => 'nullable|string|max:255',
-        'iban' => 'nullable|string|max:50',
-    ]);
+        DB::transaction(function () use ($data) {
+            $member = User::create($data);
 
-    $user = User::where('is_admin', false)->findOrFail($id);
+            // اشتراك للعضو الجديد في كل الأشهر الموجودة
+            $months = Contribution::select('month')
+                ->selectRaw('MAX(expected_amount) as amount')
+                ->groupBy('month')
+                ->get();
 
-    $user->update([
-        'name' => $request->name,
-        'phone' => $request->phone,
-        'status' => $request->status,
-        'account_number' => $request->account_number,
-        'bank_name' => $request->bank_name,
-        'iban' => $request->iban,
-    ]);
+            foreach ($months as $m) {
+                Contribution::create([
+                    'user_id' => $member->id,
+                    'month' => $m->month,
+                    'expected_amount' => $m->amount,
+                    'paid_amount' => 0,
+                    'status' => 'unpaid',
+                ]);
+            }
+        });
 
-    return redirect()->back()->with('success', 'تم تعديل بيانات العضو بنجاح');
-}
-public function statement($id)
-{
-    $user = User::where('is_admin', false)->findOrFail($id);
+        return back()->with('success', 'تمت إضافة العضو.');
+    }
 
-    $contributions = Contribution::where('user_id', $id)
-        ->orderBy('month')
-        ->get();
-    $transactions = Transaction::where('user_id', $id)
-    ->latest()
-    ->get();
+    public function update(Request $request, User $member)
+    {
+        abort_if($member->is_admin, 404);
 
-    return view('users.statement', compact(
-        'user',
-        'contributions',
-        'transactions'
-    ));
-}
+        $member->update($this->validated($request, $member));
 
-public function statementPdf($id)
-{
-    
-    $user = User::where('is_admin', false)->findOrFail($id);
+        return back()->with('success', 'تم حفظ بيانات العضو.');
+    }
 
-    $contributions = Contribution::where('user_id', $id)
-        ->orderBy('month')
-        ->get();
+    public function statement(User $member)
+    {
+        abort_if($member->is_admin, 404);
 
-    $transactions = Transaction::where('user_id', $id)
-        ->latest()
-        ->get();
+        return view('members.statement', $this->statementData($member));
+    }
 
-    $html = view('users.statement', compact(
-        'user',
-        'contributions',
-        'transactions'
-    ))->render();
+    public function statementPdf(User $member)
+    {
+        abort_if($member->is_admin, 404);
 
-    $mpdf = new \Mpdf\Mpdf([
-        'mode' => 'utf-8',
-        'format' => 'A4',
-        'directionality' => 'rtl',
-        'default_font' => 'dejavusans'
-    ]);
+        // مستند رسمي A4 يُطبع أو يُحفظ PDF من المتصفح مباشرة
+        return view('reports.statement-pdf', $this->statementData($member) + ['autoPrint' => request()->boolean('print')]);
+    }
 
-    $mpdf->WriteHTML($html);
+    /** رابط عام موقّع يفتحه العضو من واتساب بدون تسجيل دخول */
+    public function sharedStatement(User $member)
+    {
+        abort_if($member->is_admin, 404);
 
-    return response(
-        $mpdf->Output(
-            'كشف-' . $user->name . '.pdf',
-            'S'
-        )
-    )->header('Content-Type', 'application/pdf');
-}
+        return view('reports.statement-pdf', $this->statementData($member) + ['autoPrint' => false]);
+    }
+
+    public static function shareLink(User $member): string
+    {
+        return URL::temporarySignedRoute('share.statement', now()->addDays(30), ['member' => $member->id]);
+    }
+
+    private function statementData(User $member): array
+    {
+        $contributions = Contribution::where('user_id', $member->id)->orderBy('month')->get();
+
+        return [
+            'member' => $member,
+            'contributions' => $contributions,
+            'transactions' => Transaction::where('user_id', $member->id)->latest()->get(),
+            'expected' => $contributions->sum('expected_amount'),
+            'paid' => $contributions->sum('paid_amount'),
+        ];
+    }
+
+    private function validated(Request $request, ?User $member = null): array
+    {
+        return $request->validate([
+            'name' => ['required', 'string', 'max:255'],
+            'phone' => ['required', 'digits:10', Rule::unique('users', 'phone')->ignore($member?->id)],
+            'status' => ['required', Rule::in(['active', 'inactive'])],
+            'account_number' => ['nullable', 'string', 'max:50'],
+            'bank_name' => ['nullable', 'string', 'max:255'],
+            'iban' => ['nullable', 'string', 'max:50'],
+        ], [
+            'phone.unique' => 'رقم الهاتف مسجل لعضو آخر.',
+            'phone.digits' => 'رقم الهاتف يجب أن يكون 10 أرقام.',
+        ]);
+    }
 }

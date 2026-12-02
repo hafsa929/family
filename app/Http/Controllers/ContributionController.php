@@ -2,507 +2,193 @@
 
 namespace App\Http\Controllers;
 
-use Illuminate\Http\Request;
-use Carbon\Carbon;
-use App\Models\User;
 use App\Models\Contribution;
-use App\Models\Transaction;
-use Mpdf\Mpdf;
+use App\Services\ContributionService;
+use App\Support\Format;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\URL;
 
 class ContributionController extends Controller
 {
-public function index(Request $request)
-{
-    $query = Contribution::with('user');
+    public function __construct(private ContributionService $service)
+    {
+    }
 
-    // =========================
-    // البحث
-    // =========================
-    if ($request->search) {
+    public function index(Request $request)
+    {
+        $months = Contribution::query()
+            ->select('month')
+            ->selectRaw('MAX(expected_amount) as amount')
+            ->selectRaw('COUNT(*) as total')
+            ->selectRaw("SUM(CASE WHEN status = 'paid' THEN 1 ELSE 0 END) as paid_count")
+            ->selectRaw('SUM(expected_amount) as expected_sum')
+            ->selectRaw('SUM(paid_amount) as paid_sum')
+            ->groupBy('month')
+            ->orderByDesc('month')
+            ->get();
 
-        $search = trim($request->search);
+        $years = $months->map(fn ($m) => substr($m->month, 0, 4))->unique()->values();
 
-        $statusMap = [
-            'تم الدفع'   => 'paid',
-            'جزئي'       => 'partial',
-            'غير مدفوع'  => 'unpaid',
+        // بدون أي فلتر: نعرض الشهر الحالي (أو آخر شهر موجود)
+        if ($request->query->count() === 0) {
+            $current = Format::now()->format('Y-m');
+            $request->merge(['month' => $months->contains('month', $current) ? $current : $months->first()?->month]);
+        }
+
+        $filters = [
+            'search' => trim((string) $request->input('search')),
+            'month' => (string) $request->input('month'),
+            'year' => (string) $request->input('year'),
+            'status' => (string) $request->input('status'),
+            'from_month' => (string) $request->input('from_month'),
+            'to_month' => (string) $request->input('to_month'),
         ];
+        $range = $filters['from_month'] && $filters['to_month'] && ! $filters['month'];
 
-        if (isset($statusMap[$search])) {
-            $search = $statusMap[$search];
-        }
+        $contributions = Contribution::with('user:id,name')
+            ->when($filters['month'], fn ($q, $m) => $q->where('month', $m))
+            ->when($range, fn ($q) => $q->whereBetween('month', [$filters['from_month'], $filters['to_month']]))
+            ->when(! $filters['month'] && ! $range && $filters['year'], fn ($q) => $q->where('month', 'like', $filters['year'].'-%'))
+            ->when(in_array($filters['status'], ['paid', 'partial', 'unpaid']), fn ($q) => $q->where('status', $filters['status']))
+            ->when($filters['search'], fn ($q, $s) => $q->whereHas('user', fn ($u) => $u->where('name', 'like', "%{$s}%")))
+            ->orderByDesc('month')
+            ->orderBy('user_id')
+            ->get();
 
-        $query->where(function ($q) use ($search) {
+        // إجمالي المتبقي على كل عضو (لنافذة الدفع)
+        $due = Contribution::selectRaw('user_id, SUM(expected_amount - paid_amount) as due')
+            ->groupBy('user_id')
+            ->pluck('due', 'user_id');
 
-            $q->whereHas('user', function ($qq) use ($search) {
+        // الأشهر غير المسددة لكل عضو (لاختيار الأشهر في نافذة الدفع)
+        $thisMonth = Format::now()->format('Y-m');
+        $openMonths = Contribution::whereIn('status', ['unpaid', 'partial'])
+            ->orderBy('month')
+            ->get(['id', 'user_id', 'month', 'expected_amount', 'paid_amount'])
+            ->groupBy('user_id')
+            ->map(fn ($rows) => $rows->map(fn ($c) => [
+                'id' => $c->id,
+                'label' => Format::month($c->month),
+                'due' => round($c->expected_amount - $c->paid_amount, 2),
+                'late' => $c->month < $thisMonth,
+            ])->values());
 
-                $qq->where('name', 'like', '%' . $search . '%');
+        $reports = $this->reportLinks($months->pluck('month'), $years);
 
-            })->orWhere('status', 'like', '%' . $search . '%');
+        // عنوان المجموع حسب نوع الفلترة (كما في النظام القديم)
+        $totalTitle = match (true) {
+            (bool) $filters['month'] => 'مجموع الشهر',
+            $range => 'مجموع الفترة',
+            (bool) $filters['year'] => 'مجموع السنة',
+            default => 'المجموع الكلي',
+        };
 
-        });
+        return view('contributions.index', compact('months', 'years', 'filters', 'contributions', 'due', 'openMonths', 'reports', 'totalTitle', 'range'));
     }
 
-
-    // =========================
-    // فلترة الشهر
-    // =========================
-    if ($request->month) {
-
-        $query->where('month', $request->month);
-
-    }
-
-
-    // =========================
-    // فلترة الفترة
-    // =========================
-    if ($request->from_month && $request->to_month) {
-
-        $query->whereBetween(
-            'month',
-            [
-                $request->from_month,
-                $request->to_month
-            ]
-        );
-
-    }
-
-
-    // =========================
-    // فلترة السنة
-    // =========================
-    if ($request->year) {
-
-        $query->where(
-            'month',
-            'like',
-            $request->year . '%'
-        );
-
-    }
-
-
-    // =========================
-    // جلب البيانات
-    // =========================
-    $contributions = $query
-        ->orderBy('month', 'asc')
-        ->orderBy(
-            User::select('id')
-                ->whereColumn(
-                    'users.id',
-                    'contributions.user_id'
-                )
-        )
-        ->get();
-
-
-    // =========================
-    // حساب المجاميع
-    // =========================
-
-    $totalExpected = $contributions->sum('expected_amount');
-
-    $totalPaid = $contributions->sum('paid_amount');
-
-    $totalRemaining = $totalExpected - $totalPaid;
-
-
-    // =========================
-    // تحديد عنوان المجموع
-    // =========================
-
-    $totalTitle = 'المجموع الكلي';
-
-    if ($request->month) {
-
-        $totalTitle = 'مجموع الشهر';
-
-    } elseif ($request->from_month && $request->to_month) {
-
-        $totalTitle = 'مجموع الفترة';
-
-    } elseif ($request->year) {
-
-        $totalTitle = 'مجموع السنة';
-
-    }
-
-
-    // =========================
-    // طلب AJAX
-    // =========================
-
-    if ($request->ajax()) {
-
-        return view(
-            'virtual-reality',
-            compact(
-                'contributions',
-                'totalExpected',
-                'totalPaid',
-                'totalRemaining',
-                'totalTitle'
-            )
-        )->render();
-    }
-
-
-    // =========================
-    // الصفحة العادية
-    // =========================
-
-    $users = User::where('status', 'active')->get();
-
-    return view(
-        'virtual-reality',
-        compact(
-            'users',
-            'contributions',
-            'totalExpected',
-            'totalPaid',
-            'totalRemaining',
-            'totalTitle'
-        )
-    );
-}
-public function generateMonth(Request $request)
-{
-    $from = Carbon::parse($request->from_month);
-    $to = $request->to_month
-        ? Carbon::parse($request->to_month)
-        : $from;
-
-    $amount = $request->amount;
-
-    $users = User::all();
-
-    while ($from->lte($to)) {
-
-        $month = $from->format('Y-m');
-
-        foreach ($users as $user) {
-
-            $exists = Contribution::where('user_id', $user->id)
-                ->where('month', $month)
-                ->first();
-
-            // لو موجود يحدث القيمة فقط
-            if ($exists) {
-
-                $exists->expected_amount = $amount;
-                $exists->save();
-
-            } else {
-
-                Contribution::create([
-                    'user_id' => $user->id,
-                    'month' => $month,
-                    'expected_amount' => $amount,
-                    'paid_amount' => 0,
-                    'status' => 'unpaid',
-                ]);
-            }
-        }
-
-        $from->addMonth();
-    }
-
-    return back()->with('success', 'تم إنشاء / تحديث الاشتراكات بنجاح');
-}
-
-public function existingMonths()
-{
-    $months = Contribution::select('month', 'expected_amount')
-        ->distinct()
-        ->get();
-
-    return response()->json($months);
-}
-
-public function pay(Request $request, $id)
-{
-    $firstContribution = Contribution::findOrFail($id);
-
-    $request->validate([
-        'amount' => 'required|numeric|min:0.01',
-        'payment_method' => 'nullable|string',
-    ]);
-
-    $amount = (float) $request->amount;
-    $userId = $firstContribution->user_id;
-    $paymentMethod = $request->payment_method;
-
-    /*
-    |--------------------------------------------------------------------------
-    | جلب الأشهر غير المسددة فقط
-    |--------------------------------------------------------------------------
-    */
-    $contributions = Contribution::where('user_id', $userId)
-        ->whereIn('status', ['unpaid', 'partial'])
-        ->orderBy('month', 'asc')
-        ->get();
-
-    /*
-    |--------------------------------------------------------------------------
-    | حساب إجمالي المبلغ المتبقي
-    |--------------------------------------------------------------------------
-    */
-    $totalRemaining = $contributions->sum(function ($contribution) {
-        return max(
-            0,
-            (float) $contribution->expected_amount -
-            (float) $contribution->paid_amount
-        );
-    });
-
-    /*
-    |--------------------------------------------------------------------------
-    | التأكد أن المبلغ لا يتجاوز المطلوب
-    |--------------------------------------------------------------------------
-    */
-    if ($amount > $totalRemaining) {
-        return back()->with(
-            'error',
-            'المبلغ المدفوع أكبر من إجمالي المبلغ المتبقي على العضو. المتبقي هو '
-            . number_format($totalRemaining, 2)
-            . ' د.ل'
-        );
-    }
-
-    $remainingAmount = $amount;
-
-    $coveredMonths = [];
-
-    /*
-    |--------------------------------------------------------------------------
-    | توزيع المبلغ من أقدم شهر إلى أحدث شهر
-    |--------------------------------------------------------------------------
-    */
-    foreach ($contributions as $contribution) {
-
-        if ($remainingAmount <= 0) {
-            break;
-        }
-
-        $expected = (float) $contribution->expected_amount;
-        $paid = (float) $contribution->paid_amount;
-
-        $remaining = max(0, $expected - $paid);
-
-        if ($remaining <= 0) {
-            continue;
-        }
-
-        // المبلغ الذي سيذهب لهذا الشهر
-        $paidNow = min($remainingAmount, $remaining);
-
-        $contribution->paid_amount = $paid + $paidNow;
-
-        /*
-        |--------------------------------------------------------------------------
-        | تحديث حالة الشهر
-        |--------------------------------------------------------------------------
-        */
-        if ($contribution->paid_amount >= $expected) {
-            $contribution->paid_amount = $expected;
-            $contribution->status = 'paid';
-        } else {
-            $contribution->status = 'partial';
-        }
-
-        $contribution->save();
-
-        /*
-        |--------------------------------------------------------------------------
-        | خصم المبلغ الذي تم توزيعه
-        |--------------------------------------------------------------------------
-        */
-        $remainingAmount -= $paidNow;
-
-        /*
-        |--------------------------------------------------------------------------
-        | تسجيل الشهر الذي تمت تغطيته
-        |--------------------------------------------------------------------------
-        */
-        $coveredMonths[] = [
-            'month' => $contribution->month,
-            'amount' => $paidNow,
-        ];
-    }
-
-    /*
-    |--------------------------------------------------------------------------
-    | المبلغ الذي تم دفعه فعليًا
-    |--------------------------------------------------------------------------
-    */
-    $actualPaidAmount = $amount - $remainingAmount;
-
-    /*
-    |--------------------------------------------------------------------------
-    | إنشاء Transaction واحدة فقط للدفعة كاملة
-    |--------------------------------------------------------------------------
-    */
-    if ($actualPaidAmount > 0 && count($coveredMonths) > 0) {
-
-        $monthsFormatted = collect($coveredMonths)
-            ->map(function ($item) {
-                return Carbon::parse($item['month'])->format('m');
-            })
-            ->implode(' - ');
-
-        $year = Carbon::parse($coveredMonths[0]['month'])
-            ->format('Y');
-
-        Transaction::create([
-            'user_id' => $userId,
-            'type' => 'deposit',
-            'amount' => $actualPaidAmount,
-            'payment_method' => $paymentMethod,
-            'reference_type' => 'bulk_payment',
-
-            // معرف أول مساهمة فقط كمرجع للدفعة
-            'reference_id' => $firstContribution->id,
-
-            'description' =>
-                'تم دفع مبلغ تراكمي (' .
-                number_format($actualPaidAmount, 2) .
-                ') وتم تقسيمه على الأشهر (' .
-                $monthsFormatted .
-                ') من سنة ' .
-                $year,
+    public function generate(Request $request)
+    {
+        $data = $request->validate([
+            'from_month' => ['required', 'date_format:Y-m'],
+            'to_month' => ['nullable', 'date_format:Y-m', 'after_or_equal:from_month'],
+            'amount' => ['required', 'numeric', 'min:1'],
         ]);
-    }
 
-    return back()->with(
-        'success',
-        'تم توزيع الدفع بنجاح بمبلغ ' .
-        number_format($actualPaidAmount, 2) .
-        ' د.ل'
-    );
-}
-public function missingMonths()
-{
-    $start = Carbon::now()->startOfYear();
-    $end = Carbon::now()->addYear();
+        $r = $this->service->generate($data['from_month'], $data['to_month'] ?? null, (float) $data['amount']);
 
-    $existing = Contribution::select('month')
-        ->distinct()
-        ->pluck('month')
-        ->toArray();
-
-    $months = [];
-
-    while ($start->lte($end)) {
-
-        $m = $start->format('Y-m');
-
-        if (!in_array($m, $existing)) {
-            $months[] = $m;
+        $msg = "تم: {$r['created']} اشتراك جديد، {$r['updated']} محدّث";
+        if ($r['skipped']) {
+            $msg .= "، و{$r['skipped']} لم يُعدّل لأن المدفوع فيه أكبر من القيمة الجديدة";
         }
 
-        $start->addMonth();
+        return redirect()->route('contributions', ['month' => $data['from_month']])->with('success', $msg.'.');
     }
 
-    return response()->json($months);
-}
+    public function pay(Request $request, Contribution $contribution)
+    {
+        $data = $request->validate([
+            'amount' => ['required', 'numeric', 'min:0.01'],
+            'payment_method' => ['nullable', 'in:cash,bank'],
+            'mode' => ['nullable', 'in:auto,single,select'],
+            'months' => ['required_if:mode,select', 'array'],
+            'months.*' => ['integer'],
+        ], [
+            'months.required_if' => 'اختر شهراً واحداً على الأقل.',
+        ]);
 
-public function printMonth($month)
-{
-    $contributions = Contribution::with('user')
-        ->where('month',$month)
-        ->get();
+        // طريقة الدفع: توزيع تلقائي / هذا الشهر فقط / أشهر يختارها المدير
+        $onlyIds = match ($data['mode'] ?? 'auto') {
+            'single' => [$contribution->id],
+            'select' => array_map('intval', $data['months']),
+            default => null,
+        };
 
-    return view('reports.contribution-month',compact('contributions','month'));
-}
+        $paid = $this->service->pay($contribution->user_id, (float) $data['amount'], $data['payment_method'] ?? null, $onlyIds);
 
-public function printYear($year)
-{
-    $contributions = Contribution::with('user')
-        ->where('month','like',$year.'%')
-        ->get();
-
-    return view('reports.contribution-year',compact('contributions','year'));
-}
-
-public function pdfMonth($month)
-{
-    $contributions = Contribution::where('month', $month)
-        ->with('user')
-        ->get();
-
-    $html = view('contributions.print', compact('contributions', 'month'))->render();
-
-    $mpdf = new Mpdf([
-        'mode' => 'utf-8',
-        'format' => 'A4',
-        'directionality' => 'rtl',
-        'default_font' => 'dejavusans'
-    ]);
-
-    $mpdf->WriteHTML($html);
-
-    return response($mpdf->Output("اشتراكات-$month.pdf", 'S'))
-        ->header('Content-Type', 'application/pdf');
-}
-
-public function pdfYear($year)
-{
-    $contributions = Contribution::where('month', 'like', $year.'%')
-        ->with('user')
-        ->get();
-
-    $html = view('contributions.print-year', compact('contributions', 'year'))->render();
-
-    $mpdf = new Mpdf([
-        'mode' => 'utf-8',
-        'format' => 'A4',
-        'directionality' => 'rtl',
-        'default_font' => 'dejavusans'
-    ]);
-
-    $mpdf->WriteHTML($html);
-
-    return response($mpdf->Output("اشتراكات-$year.pdf", 'S'))
-        ->header('Content-Type', 'application/pdf');
-}
-public function updatePayment(Request $request, $id)
-{
-    $contribution = Contribution::findOrFail($id);
-
-    $request->validate([
-        'paid_amount' => 'required|numeric|min:0',
-    ]);
-
-    $paidAmount = $request->paid_amount;
-
-    // لا يسمح بأن يكون المدفوع أكبر من المطلوب
-    if ($paidAmount > $contribution->expected_amount) {
-        return back()->with('error', 'المبلغ المدفوع لا يمكن أن يكون أكبر من المبلغ المطلوب');
+        return back()->with('success', 'تم تسجيل دفعة '.Format::money($paid).' د.ل.');
     }
 
-    // تحديث المبلغ
-    $contribution->paid_amount = $paidAmount;
+    public function updatePayment(Request $request, Contribution $contribution)
+    {
+        $data = $request->validate([
+            'paid_amount' => ['required', 'numeric', 'min:0', 'max:'.$contribution->expected_amount],
+        ], [
+            'paid_amount.max' => 'المبلغ المدفوع لا يمكن أن يكون أكبر من المبلغ المطلوب',
+        ]);
 
-    // تحديد الحالة تلقائياً
-    if ($paidAmount == 0) {
+        $this->service->adjust($contribution, (float) $data['paid_amount']);
 
-        $contribution->status = 'unpaid';
-
-    } elseif ($paidAmount < $contribution->expected_amount) {
-
-        $contribution->status = 'partial';
-
-    } else {
-
-        $contribution->status = 'paid';
+        return back()->with('success', 'تم تعديل الدفع بنجاح');
     }
 
-    $contribution->save();
+    public function print(string $period, string $value)
+    {
+        return view('reports.print', $this->reportData($period, $value) + ['autoPrint' => true]);
+    }
 
-    return back()->with('success', 'تم تعديل الدفع بنجاح');
-}
+    public function downloadPdf(string $period, string $value)
+    {
+        return view('reports.print', $this->reportData($period, $value) + ['autoPrint' => true]);
+    }
 
+    /** نسخة عامة موقعة للمشاركة */
+    public function shared(string $period, string $value)
+    {
+        return view('reports.print', $this->reportData($period, $value) + ['autoPrint' => false]);
+    }
+
+    private function reportData(string $period, string $value): array
+    {
+        $query = Contribution::with('user:id,name')->orderBy('month')->orderBy('user_id');
+
+        $period === 'month'
+            ? $query->where('month', $value)
+            : $query->where('month', 'like', $value.'-%');
+
+        $contributions = $query->get();
+
+        return [
+            'title' => $period === 'month' ? 'اشتراكات '.Format::month($value) : 'اشتراكات سنة '.$value,
+            'period' => $period,
+            'value' => $value,
+            'contributions' => $contributions,
+            'expected' => $contributions->sum('expected_amount'),
+            'paid' => $contributions->sum('paid_amount'),
+        ];
+    }
+
+    private function reportLinks($months, $years): array
+    {
+        $make = fn ($period, $value, $label) => [
+            'label' => $label,
+            'print' => route('reports.print', [$period, $value]),
+            'pdf' => route('reports.pdf', [$period, $value]),
+            'share' => URL::temporarySignedRoute('share.report', now()->addDays(30), [$period, $value]),
+        ];
+
+        return [
+            'month' => $months->map(fn ($m) => $make('month', $m, Format::month($m)))->values(),
+            'year' => $years->map(fn ($y) => $make('year', $y, $y))->values(),
+        ];
+    }
 }

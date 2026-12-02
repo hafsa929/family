@@ -1,163 +1,66 @@
 <?php
 
-use Illuminate\Support\Facades\Route;
-
-use App\Http\Controllers\UserController;
-use App\Http\Controllers\FinanceController;
+use App\Http\Controllers\Auth\LoginController;
 use App\Http\Controllers\ContributionController;
 use App\Http\Controllers\DashboardController;
-use App\Http\Controllers\Auth\LoginController;
+use App\Http\Controllers\FinanceController;
+use App\Http\Controllers\UserController;
+use Illuminate\Support\Facades\Route;
 
-
-/*
-|--------------------------------------------------------------------------
-| تسجيل الدخول
-|--------------------------------------------------------------------------
-*/
-
-// صفحة تسجيل الدخول
-Route::get('/login', [LoginController::class, 'showLoginForm'])
-    ->name('login');
-
-// تنفيذ تسجيل الدخول
-Route::post('/login', [LoginController::class, 'login'])
-    ->name('login.authenticate');
-
+$period = ['period' => 'month|year', 'value' => '\d{4}(-\d{2})?'];
 
 /*
-|--------------------------------------------------------------------------
-| الصفحات المحمية
-|--------------------------------------------------------------------------
+| تسجيل الدخول (محدود بـ 5 محاولات في الدقيقة)
 */
-
-Route::middleware('auth')->group(function () {
-
-    /*
-    |--------------------------------------------------------------------------
-    | Dashboard
-    |--------------------------------------------------------------------------
-    */
-
-    Route::get('/', function () {
-        return redirect()->route('dashboard');
-    });
-
-    Route::get('/dashboard', [DashboardController::class, 'index'])
-        ->name('dashboard');
-
-
-    /*
-    |--------------------------------------------------------------------------
-    | تسجيل الخروج
-    |--------------------------------------------------------------------------
-    */
-
-   Route::post('/logout', [LoginController::class, 'logout'])
-    ->name('logout');
-
-
-    /*
-    |--------------------------------------------------------------------------
-    | Profile
-    |--------------------------------------------------------------------------
-    */
-
-    Route::get('/profile', function () {
-        return view('profile');
-    })->name('profile');
-
-
-    /*
-    |--------------------------------------------------------------------------
-    | Users
-    |--------------------------------------------------------------------------
-    */
-
-    Route::get('/tables', [UserController::class, 'index'])
-        ->name('tables');
-
-    Route::post('/users', [UserController::class, 'store'])
-        ->name('users.store');
-
-    Route::put('/users/{id}', [UserController::class, 'update']);
-
-
-
-    /*
-    |--------------------------------------------------------------------------
-    | Contributions
-    |--------------------------------------------------------------------------
-    */
-
-    Route::get('/virtual-reality', [ContributionController::class, 'index']);
-
-    Route::get('/contributions', [ContributionController::class, 'index']);
-
-    Route::get('/contributions/existing-months', [ContributionController::class, 'existingMonths']);
-
-    Route::get('/missing-months', [ContributionController::class, 'missingMonths']);
-
-    // إنشاء شهر جديد
-    Route::post('/contributions/generate-month', [ContributionController::class, 'generateMonth']);
-
-    // دفع مساهمة
-    Route::post('/contributions/pay/{id}', [ContributionController::class, 'pay'])
-        ->name('contributions.pay');
-
-    // تعديل الدفع
-    Route::put('/contributions/update-payment/{id}', [ContributionController::class, 'updatePayment'])
-        ->name('contributions.updatePayment');
-
-
-    /*
-    |--------------------------------------------------------------------------
-    | طباعة المساهمات
-    |--------------------------------------------------------------------------
-    */
-
-    Route::get('/contributions/print/month/{month}', 
-        [ContributionController::class, 'printMonth']
-    );
-
-    Route::get('/contributions/print/year/{year}', 
-        [ContributionController::class, 'printYear']
-    );
-
-
-    /*
-    |--------------------------------------------------------------------------
-    | PDF المساهمات
-    |--------------------------------------------------------------------------
-    */
-
-    Route::get('/contributions/pdf/month/{month}', 
-        [ContributionController::class, 'pdfMonth']
-    );
-
-    Route::get('/contributions/pdf/year/{year}', 
-        [ContributionController::class, 'pdfYear']
-    )->name('contributions.pdf.year');
-
-
-    /*
-    |--------------------------------------------------------------------------
-    | Finance / Billing
-    |--------------------------------------------------------------------------
-    */
-
-    Route::get('/billing', [FinanceController::class, 'index'])
-        ->name('billing');
-
-    // إضافة مصروف
-    Route::post('/expenses/store', [FinanceController::class, 'store'])
-        ->name('expenses.store');
-
+Route::middleware('guest')->group(function () {
+    Route::get('/login', [LoginController::class, 'showLoginForm'])->name('login');
+    Route::post('/login', [LoginController::class, 'login'])
+        ->middleware('throttle:5,1')
+        ->name('login.authenticate');
 });
 
-    // كشف حساب المستخدم
-    Route::get('/users/{id}/statement', [UserController::class, 'statement'])
-        ->name('users.statement');
+/*
+| روابط المشاركة العامة (موقّعة وصالحة 30 يوماً) — يفتحها العضو بدون حساب
+*/
+Route::middleware(['signed', 'throttle:30,1'])->prefix('share')->group(function () use ($period) {
+    Route::get('/statement/{member}', [UserController::class, 'sharedStatement'])->name('share.statement');
+    Route::get('/report/{period}/{value}', [ContributionController::class, 'shared'])->where($period)->name('share.report');
+});
 
-    // كشف الحساب PDF
-    Route::get('/users/{id}/statement/pdf', [UserController::class, 'statementPdf'])
-        ->name('users.statementPdf');
+/*
+| لوحة الإدارة
+*/
+Route::middleware(['auth', 'admin'])->group(function () use ($period) {
+    Route::redirect('/', '/dashboard');
+    Route::get('/dashboard', [DashboardController::class, 'index'])->name('dashboard');
+    Route::post('/logout', [LoginController::class, 'logout'])->name('logout');
+
+    // الأعضاء
+    Route::get('/members', [UserController::class, 'index'])->name('members');
+    Route::post('/members', [UserController::class, 'store'])->name('members.store');
+    Route::put('/members/{member}', [UserController::class, 'update'])->name('members.update');
+    Route::get('/members/{member}/statement', [UserController::class, 'statement'])->name('members.statement');
+    Route::get('/members/{member}/statement/print', [UserController::class, 'statementPdf'])->name('members.statement.pdf');
+    Route::redirect('/members/{member}/statement.pdf', '/members/{member}/statement/print');
+
+    // الاشتراكات
+    Route::get('/contributions', [ContributionController::class, 'index'])->name('contributions');
+    Route::post('/contributions/generate', [ContributionController::class, 'generate'])->name('contributions.generate');
+    Route::post('/contributions/{contribution}/pay', [ContributionController::class, 'pay'])->name('contributions.pay');
+    Route::put('/contributions/{contribution}/payment', [ContributionController::class, 'updatePayment'])->name('contributions.updatePayment');
+
+    // التقارير
+    Route::get('/reports/{period}/{value}/print', [ContributionController::class, 'print'])->where($period)->name('reports.print');
+    Route::get('/reports/{period}/{value}/pdf', [ContributionController::class, 'downloadPdf'])->where($period)->name('reports.pdf');
+
+    // المالية
+    Route::get('/finance', [FinanceController::class, 'index'])->name('finance');
+    Route::post('/finance/expenses', [FinanceController::class, 'store'])->name('expenses.store');
+    Route::get('/finance/expenses/print', [FinanceController::class, 'printExpenses'])->name('expenses.print');
+    Route::get('/finance/backup', [FinanceController::class, 'backup'])->name('backup');
+
+    // الروابط القديمة
+    Route::redirect('/tables', '/members');
+    Route::redirect('/virtual-reality', '/contributions');
+    Route::redirect('/billing', '/finance');
+});

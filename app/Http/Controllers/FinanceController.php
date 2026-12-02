@@ -1,78 +1,107 @@
 <?php
 
 namespace App\Http\Controllers;
-use Illuminate\Http\Request;
+
+use App\Support\Format;
 use App\Models\Expense;
 use App\Models\Transaction;
 use App\Models\User;
-
+use App\Services\FundService;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Schema;
 
 class FinanceController extends Controller
 {
-   public function index()
-{
-    // إجمالي الإيرادات الحقيقي
-    // يعتمد على المبالغ المدفوعة فعلياً في الاشتراكات
-    $totalRevenues = \App\Models\Contribution::sum('paid_amount');
+    public function index(FundService $fund)
+    {
+        return view('finance.index', [
+            'fund' => $fund->summary(),
+            'transactions' => Transaction::with('user:id,name')->latest()->take(20)->get(),
+            'expenses' => Expense::latest('date')->latest()->take(10)->get(),
+            'members' => User::members()->orderBy('id')->pluck('name'),
+        ]);
+    }
 
-    // إجمالي المصروفات
-    $totalExpenses = Transaction::where('type', 'withdraw')
-        ->sum('amount');
+    /**
+     * تنزيل نسخة احتياطية كاملة بصيغة SQL (تُستورد في أي قاعدة MySQL / TiDB).
+     */
+    public function backup()
+    {
+        $tables = ['users', 'contributions', 'transactions', 'expenses', 'migrations'];
+        $filename = 'family-backup-'.Format::now()->format('Y-m-d').'.sql';
 
-    // الرصيد الحالي
-    $balance = $totalRevenues - $totalExpenses;
+        return response()->streamDownload(function () use ($tables) {
+            $pdo = DB::connection()->getPdo();
+            $isMysql = DB::connection()->getDriverName() === 'mysql';
 
-    // آخر المصروفات
-    $expenses = Expense::latest()
-        ->take(5)
-        ->get();
+            echo "-- Backup: family fund\n-- ".Format::now()->format('Y-m-d H:i')."\n";
+            echo "SET NAMES utf8mb4;\nSET FOREIGN_KEY_CHECKS=0;\n\n";
 
-    // آخر الإيرادات
-    $revenues = Transaction::with('user')
-        ->where('type', 'deposit')
-        ->latest()
-        ->take(5)
-        ->get();
+            foreach ($tables as $table) {
+                if (! Schema::hasTable($table)) {
+                    continue;
+                }
 
-    // آخر العمليات
-    $transactions = Transaction::with('user')
-        ->orderBy('created_at', 'desc')
-        ->limit(10)
-        ->get();
+                if ($isMysql) {
+                    $create = array_values((array) DB::selectOne("SHOW CREATE TABLE `$table`"))[1];
+                    echo "DROP TABLE IF EXISTS `$table`;\n$create;\n\n";
+                }
 
-    $users = User::all();
+                foreach (DB::table($table)->orderBy('id')->cursor() as $row) {
+                    $row = (array) $row;
+                    $cols = '`'.implode('`,`', array_keys($row)).'`';
+                    $vals = array_map(fn ($v) => $v === null ? 'NULL' : $pdo->quote((string) $v), array_values($row));
+                    echo "INSERT INTO `$table` ($cols) VALUES (".implode(',', $vals).");\n";
+                }
 
-    return view('billing', [
-        'totalRevenues' => $totalRevenues,
-        'totalExpenses' => $totalExpenses,
-        'balance' => $balance,
-        'transactions' => $transactions,
-        'expenses' => $expenses,
-        'revenues' => $revenues,
-        'users' => $users,
-    ]);
-}
+                echo "\n";
+            }
 
-public function store(Request $request)
-{
-    $expense = Expense::create([
-        'amount' => $request->amount,
-        'reason' => $request->reason,
-        'beneficiary' => $request->beneficiary,
-        'created_by' => auth()->id(),
-        'date' => now(),
-    ]);
+            echo "SET FOREIGN_KEY_CHECKS=1;\n";
+        }, $filename, ['Content-Type' => 'application/sql; charset=UTF-8']);
+    }
 
-    Transaction::create([
-        'user_id' => auth()->id(),
-        'type' => 'withdraw',
-        'amount' => $request->amount,
-        'reference_type' => 'expense',
-        'reference_id' => $expense->id,
-        'description' =>('خصم بقيمة'.$request->amount),
-    ]);
+    public function printExpenses(FundService $fund)
+    {
+        $expenses = Expense::orderBy('date')->orderBy('id')->get();
 
-    return redirect()->route('billing')
-        ->with('success', 'تم إضافة المصروف بنجاح');
-}
+        return view('reports.expenses', [
+            'expenses' => $expenses,
+            'total' => $expenses->sum('amount'),
+            'fund' => $fund->summary(),
+        ]);
+    }
+
+    public function store(Request $request, FundService $fund)
+    {
+        $balance = $fund->summary()['balance'];
+
+        $data = $request->validate([
+            'amount' => ['required', 'numeric', 'min:0.01', 'max:'.max(0, $balance)],
+            'reason' => ['required', 'string', 'max:500'],
+            'beneficiary' => ['nullable', 'string', 'max:255'],
+        ], [
+            'amount.max' => 'المبلغ أكبر من رصيد الصندوق الحالي.',
+        ]);
+
+        DB::transaction(function () use ($data) {
+            $expense = Expense::create([
+                ...$data,
+                'created_by' => auth()->id(),
+                'date' => Format::now()->toDateString(),
+            ]);
+
+            Transaction::create([
+                'user_id' => auth()->id(),
+                'type' => 'withdraw',
+                'amount' => $data['amount'],
+                'reference_type' => 'expense',
+                'reference_id' => $expense->id,
+                'description' => $data['reason'],
+            ]);
+        });
+
+        return redirect()->route('finance')->with('success', 'تم تسجيل المصروف.');
+    }
 }

@@ -24,3 +24,9 @@ Homestead.yaml
 Thumbs.db
 
 
+
+# ملفات محلية لا تُرفع (نسخ احتياطية وبيانات الأعضاء)
+*.sql
+/export-aiven.php
+/Claude outputs
+/storage/framework/cache/data

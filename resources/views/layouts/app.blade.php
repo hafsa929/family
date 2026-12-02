@@ -1,58 +1,70 @@
 <!DOCTYPE html>
 <html lang="ar" dir="rtl">
-
 <head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <link rel="apple-touch-icon" sizes="76x76" href="../assets/img/apple-icon.png">
-    <link rel="icon" type="image/png" href="../assets/img/favicon.png">
-
-    <title>@yield('title')</title>
-
-    @vite(['resources/css/app.css', 'resources/js/app.js'])
-
-    <!-- Argon CSS -->
-    <!-- <link id="pagestyle" href="{{ asset('assets/css/argon-dashboard.css') }}" rel="stylesheet" /> -->
-    <!--     Fonts and icons     -->
-  <link href="https://fonts.googleapis.com/css?family=Open+Sans:300,400,600,700" rel="stylesheet" /> 
-  <!-- Nucleo Icons -->
-  <link href="https://demos.creative-tim.com/argon-dashboard-pro/assets/css/nucleo-icons.css" rel="stylesheet" />
-  <link href="https://demos.creative-tim.com/argon-dashboard-pro/assets/css/nucleo-svg.css" rel="stylesheet" /> 
-  <!-- Font Awesome Icons -->
-  <script src="https://kit.fontawesome.com/42d5adcbca.js" crossorigin="anonymous"></script>
-  <link id="pagestyle" href="../assets/css/argon-dashboard.css?v=2.1.0" rel="stylesheet" />
-  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/swiper@11/swiper-bundle.min.css"/>
-  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.2/css/all.min.css">
-
- 
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+    <meta name="theme-color" content="#1f3a5f">
+    <title>@yield('title') · صندوق التكافل العائلي</title>
+    @include('partials.head')
 </head>
+@php
+    $nav = [
+        ['dashboard', 'الرئيسية', 'home', '--c-home'],
+        ['members', 'الأعضاء', 'users', '--c-members'],
+        ['contributions', 'الاشتراكات', 'calendar', '--c-contrib'],
+        ['finance', 'المالية', 'wallet', '--c-finance'],
+    ];
+    $isOn = fn ($r) => request()->routeIs($r) || request()->routeIs($r.'.*');
+@endphp
+<body class="s-{{ collect($nav)->first(fn ($n) => $isOn($n[0]))[0] ?? 'dashboard' }} {{ View::hasSection('band') ? 'has-band' : '' }}">
 
-<body class="g-sidenav-show rtl g-sidenav-pinned bg-gray-100">
-<div class="min-height-300 bg-dark position-absolute w-100" style="z-index:0;"></div>
-    {{-- Sidebar --}}
-    @include('layouts.sidebar')
+@hasSection('band')
+    <header class="band"><div class="band-in">@yield('band')</div></header>
+@else
+    @include('partials.top')
+@endif
 
-    <main class="main-content position-relative border-radius-lg overflow-hidden">
+<main class="content">
+    @if (session('success'))
+        <div class="flash ok">@include('partials.icon', ['name' => 'check']) {{ session('success') }}</div>
+    @endif
+    @if (session('error'))
+        <div class="flash bad">{{ session('error') }}</div>
+    @endif
+    @if ($errors->any())
+        <div class="flash bad"><ul>@foreach ($errors->all() as $e)<li>{{ $e }}</li>@endforeach</ul></div>
+    @endif
 
-        {{-- Navbar --}}
-        @include('layouts.navbar')
+    @yield('content')
+</main>
 
-        {{-- Content --}}
-        <div class="container-fluid py-4">
-            @yield('content')
-        </div>
+{{-- القائمة: زر عائم تتفتح عنه الأقسام --}}
+<div class="bloom" id="bloom" aria-hidden="true">
+    <div class="bloom-head">
+        <b>صندوق التكافل العائلي</b>
+        <span>إلى أين تريد الذهاب؟</span>
+    </div>
+    <nav class="petals" aria-label="الأقسام">
+        @foreach ($nav as $i => [$route, $label, $icon, $color])
+            <a href="{{ route($route) }}" class="petal {{ $isOn($route) ? 'on' : '' }}" style="--i: {{ $i }}" @if ($isOn($route)) aria-current="page" @endif>
+                <span class="medal">@include('partials.icon', ['name' => $icon])</span>
+                <span class="lbl">{{ $label }}</span>
+            </a>
+        @endforeach
+    </nav>
+    <form method="POST" action="{{ route('logout') }}" class="bloom-foot">
+        @csrf
+        <button type="submit">@include('partials.icon', ['name' => 'logout']) تسجيل الخروج</button>
+    </form>
+</div>
 
-    </main>
+<button class="fab" id="fab" type="button" aria-controls="bloom" aria-expanded="false" aria-label="القائمة">
+    <span class="fab-icon now">@include('partials.icon', ['name' => 'grid'])</span>
+    <span class="fab-icon close">@include('partials.icon', ['name' => 'x'])</span>
+</button>
 
-    {{-- Scripts --}}
-    <script src="{{ asset('assets/js/core/popper.min.js') }}"></script>
-    <script src="{{ asset('assets/js/core/bootstrap.min.js') }}"></script>
-    <script src="https://cdnjs.cloudflare.com/ajax/libs/perfect-scrollbar/1.5.5/perfect-scrollbar.min.js"></script>
-    <script src="https://cdn.jsdelivr.net/npm/perfect-scrollbar@1.5.5/dist/perfect-scrollbar.min.js"></script>
-    <script src="{{ asset('assets/js/argon-dashboard.min.js') }}"></script>
-
-    @stack('scripts')
-
+@stack('dialogs')
+<script src="{{ asset('js/app.js') }}?v=14" defer></script>
+@stack('scripts')
 </body>
-
 </html>

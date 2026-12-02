@@ -10,45 +10,32 @@ class LoginController extends Controller
 {
     public function showLoginForm()
     {
-        return view('auth.login');
+        return view('auth.login', ['photo' => \App\Support\Album::images()->first()]);
     }
-
 
     public function login(Request $request)
     {
-        // التحقق من البيانات
         $credentials = $request->validate([
-            'phone' => ['required'],
-            'password' => ['required'],
+            'phone' => ['required', 'string'],
+            'password' => ['required', 'string'],
         ]);
 
-
-        // محاولة تسجيل الدخول
-        if (Auth::attempt([
-            'phone' => $credentials['phone'],
-            'password' => $credentials['password'],
-        ], $request->boolean('remember'))) {
-
-            // حماية الجلسة
+        // الدخول مسموح لحسابات الإدارة فقط
+        if (Auth::attempt([...$credentials, 'is_admin' => true], $request->boolean('remember'))) {
             $request->session()->regenerate();
 
-            return redirect()->intended('/dashboard');
+            return redirect()->intended(route('dashboard'));
         }
 
-
-        // إذا كانت البيانات خاطئة
         return back()
             ->withInput($request->only('phone'))
             ->with('error', 'رقم الهاتف أو كلمة المرور غير صحيحة.');
     }
 
-
     public function logout(Request $request)
     {
         Auth::logout();
-
         $request->session()->invalidate();
-
         $request->session()->regenerateToken();
 
         return redirect()->route('login');

@@ -1,6 +1,7 @@
 <?php
 
 namespace App\Models;
+
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 
@@ -13,17 +14,24 @@ class Contribution extends Model
         'month',
         'expected_amount',
         'paid_amount',
-        'status'
+        'status',
     ];
+
+    protected function casts(): array
+    {
+        return [
+            'expected_amount' => 'float',
+            'paid_amount' => 'float',
+        ];
+    }
 
     public function user()
     {
         return $this->belongsTo(User::class);
     }
 
-    public function transactions()
+    public function getRemainingAttribute(): float
     {
-        return $this->hasMany(Transaction::class, 'reference_id')
-            ->where('reference_type', 'contribution');
+        return max(0, round($this->expected_amount - $this->paid_amount, 2));
     }
 }
