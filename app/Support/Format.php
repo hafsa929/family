@@ -9,7 +9,7 @@ class Format
     /** توقيت العرض: نخزن في قاعدة البيانات بتوقيت غرينتش ونعرض بتوقيت ليبيا */
     public static function tz(): string
     {
-        return env('APP_DISPLAY_TIMEZONE', 'Africa/Tripoli');
+        return config('app.display_timezone') ?: 'Africa/Tripoli';
     }
 
     /** الوقت الحالي بتوقيت ليبيا */

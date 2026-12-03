@@ -67,6 +67,9 @@ return [
 
     'timezone' => 'UTC',
 
+    // توقيت عرض التواريخ للمستخدم (التخزين يبقى بتوقيت غرينتش)
+    'display_timezone' => env('APP_DISPLAY_TIMEZONE', 'Africa/Tripoli'),
+
     /*
     |--------------------------------------------------------------------------
     | Application Locale Configuration
