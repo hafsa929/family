@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Models\Contribution;
+use App\Models\Expense;
 use App\Models\Transaction;
 use App\Models\User;
 use Illuminate\Http\Request;
@@ -91,12 +92,20 @@ class UserController extends Controller
     {
         $contributions = Contribution::where('user_id', $member->id)->orderBy('month')->get();
 
+        // ما صُرف من رصيد العضو، وما وصله من أرصدة أعضاء آخرين
+        $spent = Expense::where('member_id', $member->id)->orderBy('date')->orderBy('id')->get();
+        $received = Expense::with('member:id,name')->where('beneficiary_user_id', $member->id)
+            ->whereNotNull('member_id')->orderBy('date')->orderBy('id')->get();
+
         return [
             'member' => $member,
             'contributions' => $contributions,
             'transactions' => Transaction::where('user_id', $member->id)->latest()->get(),
             'expected' => $contributions->sum('expected_amount'),
             'paid' => $contributions->sum('paid_amount'),
+            'spent' => $spent,
+            'received' => $received,
+            'balance' => round($contributions->sum('paid_amount') - $spent->sum('amount'), 2),
         ];
     }
 

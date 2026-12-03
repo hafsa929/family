@@ -25,6 +25,7 @@ Route::middleware('guest')->group(function () {
 Route::middleware(['signed', 'throttle:30,1'])->prefix('share')->group(function () use ($period) {
     Route::get('/statement/{member}', [UserController::class, 'sharedStatement'])->name('share.statement');
     Route::get('/report/{period}/{value}', [ContributionController::class, 'shared'])->where($period)->name('share.report');
+    Route::get('/expenses', [FinanceController::class, 'sharedExpenses'])->name('share.expenses');
 });
 
 /*

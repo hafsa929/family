@@ -23,6 +23,7 @@
         <div><span>إجمالي المطلوب</span><b class="num">@money2($expected)</b><small>د.ل</small></div>
         <div><span>إجمالي المدفوع</span><b class="num">@money2($paid)</b><small>د.ل</small></div>
         <div class="hl"><span>إجمالي المتبقي</span><b class="num">@money2($remaining)</b><small>د.ل</small></div>
+        <div><span>الرصيد المتاح للصرف</span><b class="num">@money2($balance)</b><small>د.ل</small></div>
         <div><span>نسبة السداد</span><b class="num">{{ $pct }}%</b><small>{{ $contributions->where('status', 'paid')->count() }} من {{ $contributions->count() }} شهر</small></div>
     </div>
 
@@ -57,7 +58,7 @@
                     <td class="num">{{ $loop->iteration }}</td>
                     <td class="num" dir="ltr" style="text-align:right;white-space:nowrap">{{ \App\Support\Format::local($t->created_at)->format('Y-m-d H:i') }}</td>
                     <td>{{ \App\Support\Format::method($t->payment_method) }}</td>
-                    <td class="num">@money2($t->amount)</td>
+                    <td class="num">{{ $t->type === 'withdraw' ? '−' : '' }}@money2($t->amount)</td>
                     <td class="wrap">{{ $t->description ?? '-' }}</td>
                 </tr>
             @empty
@@ -65,4 +66,42 @@
             @endforelse
         </tbody>
     </table>
+
+    @if ($spent->isNotEmpty())
+        <h2 class="doc-h">مصروفات من رصيد العضو</h2>
+        <table class="grid-t">
+            <thead><tr><th>#</th><th>التاريخ</th><th>المستفيد</th><th>السبب</th><th>المبلغ (د.ل)</th></tr></thead>
+            <tbody>
+                @foreach ($spent as $x)
+                    <tr>
+                        <td class="num">{{ $loop->iteration }}</td>
+                        <td class="num" dir="ltr" style="text-align:right;white-space:nowrap">{{ $x->date?->format('Y-m-d') }}</td>
+                        <td>{{ $x->beneficiary ?: '—' }}</td>
+                        <td class="wrap">{{ $x->reason }}</td>
+                        <td class="num">@money2($x->amount)</td>
+                    </tr>
+                @endforeach
+            </tbody>
+            <tfoot><tr><td colspan="4">الإجمالي (د.ل)</td><td class="num">@money2($spent->sum('amount'))</td></tr></tfoot>
+        </table>
+    @endif
+
+    @if ($received->isNotEmpty())
+        <h2 class="doc-h">مبالغ وصلته من أعضاء <small style="font-weight:600;color:#64748b">(للعلم فقط، ولا تُضاف إلى رصيده)</small></h2>
+        <table class="grid-t">
+            <thead><tr><th>#</th><th>التاريخ</th><th>من رصيد</th><th>السبب</th><th>المبلغ (د.ل)</th></tr></thead>
+            <tbody>
+                @foreach ($received as $x)
+                    <tr>
+                        <td class="num">{{ $loop->iteration }}</td>
+                        <td class="num" dir="ltr" style="text-align:right;white-space:nowrap">{{ $x->date?->format('Y-m-d') }}</td>
+                        <td>{{ $x->member?->name ?? '—' }}</td>
+                        <td class="wrap">{{ $x->reason }}</td>
+                        <td class="num">@money2($x->amount)</td>
+                    </tr>
+                @endforeach
+            </tbody>
+            <tfoot><tr><td colspan="4">الإجمالي (د.ل)</td><td class="num">@money2($received->sum('amount'))</td></tr></tfoot>
+        </table>
+    @endif
 @endsection

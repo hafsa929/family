@@ -40,6 +40,7 @@
             <div><span>إجمالي المطلوب</span><b class="num">@money2($expected) د.ل</b></div>
             <div><span>إجمالي المدفوع</span><b class="num">@money2($paid) د.ل</b></div>
             <div><span>إجمالي المتبقي</span><b class="num">@money2($remaining) د.ل</b></div>
+            <div><span>الرصيد المتاح للصرف</span><b class="num">@money2($balance) د.ل</b></div>
         </div>
     </section>
 
@@ -92,7 +93,7 @@
                         <tr>
                             <td class="num" style="white-space:nowrap">{{ \App\Support\Format::local($t->created_at)->format('Y-m-d H:i') }}</td>
                             <td>{{ \App\Support\Format::method($t->payment_method) }}</td>
-                            <td class="num" style="white-space:nowrap">@money2($t->amount) <small>د.ل</small></td>
+                            <td class="num" style="white-space:nowrap">{{ $t->type === 'withdraw' ? '−' : '' }}@money2($t->amount) <small>د.ل</small></td>
                             <td style="min-width:180px">{{ $t->description ?? '-' }}</td>
                         </tr>
                     @empty
@@ -102,6 +103,50 @@
             </table>
         </div>
     </section>
+
+    {{-- مصروفات من رصيد العضو --}}
+    @if ($spent->isNotEmpty())
+        <section class="card">
+            <div class="card-head"><h2>مصروفات من رصيد العضو</h2><span class="muted small">{{ $spent->count() }} عملية · @money2($spent->sum('amount')) د.ل</span></div>
+            <div class="table-wrap">
+                <table class="doc-table">
+                    <thead><tr><th>التاريخ</th><th>المستفيد</th><th>السبب</th><th>المبلغ</th></tr></thead>
+                    <tbody>
+                        @foreach ($spent as $x)
+                            <tr>
+                                <td class="num" style="white-space:nowrap">{{ $x->date?->format('Y-m-d') }}</td>
+                                <td>{{ $x->beneficiary ?: '—' }}</td>
+                                <td style="min-width:160px">{{ $x->reason }}</td>
+                                <td class="num" style="white-space:nowrap">@money2($x->amount) <small>د.ل</small></td>
+                            </tr>
+                        @endforeach
+                    </tbody>
+                </table>
+            </div>
+        </section>
+    @endif
+
+    {{-- مبالغ وصلت العضو من أرصدة أعضاء آخرين --}}
+    @if ($received->isNotEmpty())
+        <section class="card">
+            <div class="card-head"><div><h2>مبالغ وصلته من أعضاء</h2><div class="muted small">للعلم فقط، ولا تُضاف إلى رصيده</div></div><span class="muted small">{{ $received->count() }} عملية · @money2($received->sum('amount')) د.ل</span></div>
+            <div class="table-wrap">
+                <table class="doc-table">
+                    <thead><tr><th>التاريخ</th><th>من رصيد</th><th>السبب</th><th>المبلغ</th></tr></thead>
+                    <tbody>
+                        @foreach ($received as $x)
+                            <tr>
+                                <td class="num" style="white-space:nowrap">{{ $x->date?->format('Y-m-d') }}</td>
+                                <td>{{ $x->member?->name ?? '—' }}</td>
+                                <td style="min-width:160px">{{ $x->reason }}</td>
+                                <td class="num" style="white-space:nowrap">@money2($x->amount) <small>د.ل</small></td>
+                            </tr>
+                        @endforeach
+                    </tbody>
+                </table>
+            </div>
+        </section>
+    @endif
 
     <p class="doc-foot">هذا الكشف صادر من النظام ويحتوي على البيانات المالية المسجلة للعضو.<br>كشف حساب — {{ $member->name }}</p>
 </div>
