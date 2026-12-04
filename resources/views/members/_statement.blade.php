@@ -92,8 +92,8 @@
                     @forelse ($transactions as $t)
                         <tr>
                             <td class="num" style="white-space:nowrap">{{ \App\Support\Format::local($t->created_at)->format('Y-m-d H:i') }}</td>
-                            <td>{{ \App\Support\Format::method($t->payment_method) }}</td>
-                            <td class="num" style="white-space:nowrap">{{ $t->type === 'withdraw' ? '−' : '' }}@money2($t->amount) <small>د.ل</small></td>
+                            <td>{{ in_array($t->reference_type, ['adjustment', 'reconcile']) ? 'تعديل' : \App\Support\Format::method($t->payment_method) }}</td>
+                            <td class="num" style="white-space:nowrap">{{ ($t->type === 'withdraw' || $t->amount < 0) ? '−' : '' }}@money2(abs($t->amount)) <small>د.ل</small></td>
                             <td style="min-width:180px">{{ $t->description ?? '-' }}</td>
                         </tr>
                     @empty

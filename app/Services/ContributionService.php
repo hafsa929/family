@@ -128,7 +128,7 @@ class ContributionService
                 $contribution->save();
 
                 $left = round($left - $now, 2);
-                $covered[] = Format::month($contribution->month);
+                $covered[$contribution->month] = (float) $contribution->paid_amount < $expected;
             }
 
             $paid = round($amount - $left, 2);
@@ -141,7 +141,7 @@ class ContributionService
                     'payment_method' => $method,
                     'reference_type' => 'bulk_payment',
                     'reference_id' => $open->first()->id,
-                    'description' => 'دفعة '.Format::money($paid).' د.ل موزعة على: '.implode('، ', $covered),
+                    'description' => Format::paymentPhrase($covered),
                 ]);
             }
 
@@ -149,14 +149,34 @@ class ContributionService
         });
     }
 
-    /** تعديل المبلغ المدفوع لاشتراك (نفس طريقة النظام القديم: تحديث المبلغ والحالة فقط) */
+    /**
+     * تعديل المبلغ المدفوع لاشتراك.
+     * يُسجَّل الفرق في الحركة المالية (موجب أو سالب) حتى يبقى مجموع حركات العضو
+     * مطابقاً لما دفعه فعلاً، ولا تظهر الأشهر مكررة في كشف الحساب بلا تفسير.
+     */
     public function adjust(Contribution $contribution, float $newPaid): void
     {
         DB::transaction(function () use ($contribution, $newPaid) {
             $contribution = Contribution::lockForUpdate()->findOrFail($contribution->id);
+            $old = (float) $contribution->paid_amount;
+            $diff = round($newPaid - $old, 2);
+
             $contribution->paid_amount = $newPaid;
             $contribution->status = self::statusFor($newPaid, (float) $contribution->expected_amount);
             $contribution->save();
+
+            if ($diff != 0.0) {
+                Transaction::create([
+                    'user_id' => $contribution->user_id,
+                    'type' => 'deposit',
+                    'payment_method' => null,
+                    'amount' => $diff,
+                    'reference_type' => 'adjustment',
+                    'reference_id' => $contribution->id,
+                    'description' => 'تعديل اشتراك شهر '.Format::month($contribution->month)
+                        .' من '.Format::money($old).' إلى '.Format::money($newPaid).' د.ل',
+                ]);
+            }
         });
     }
 }

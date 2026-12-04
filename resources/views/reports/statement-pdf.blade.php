@@ -57,8 +57,8 @@
                 <tr>
                     <td class="num">{{ $loop->iteration }}</td>
                     <td class="num" dir="ltr" style="text-align:right;white-space:nowrap">{{ \App\Support\Format::local($t->created_at)->format('Y-m-d H:i') }}</td>
-                    <td>{{ \App\Support\Format::method($t->payment_method) }}</td>
-                    <td class="num">{{ $t->type === 'withdraw' ? '−' : '' }}@money2($t->amount)</td>
+                    <td>{{ in_array($t->reference_type, ['adjustment', 'reconcile']) ? 'تعديل' : \App\Support\Format::method($t->payment_method) }}</td>
+                    <td class="num">{{ ($t->type === 'withdraw' || $t->amount < 0) ? '−' : '' }}@money2(abs($t->amount))</td>
                     <td class="wrap">{{ $t->description ?? '-' }}</td>
                 </tr>
             @empty
