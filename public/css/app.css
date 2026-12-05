@@ -836,7 +836,15 @@ dialog :focus:not(:focus-visible) { outline: none; }
 .backup-card .body { flex: 1; min-width: 220px; }
 .backup-card h2 { font-size: 16px; font-weight: 800; margin-bottom: 2px; }
 .backup-ico { width: 46px; height: 46px; border-radius: 14px; display: grid; place-items: center; background: var(--p-50); color: var(--p); }
-@media (max-width: 600px) { .backup-card .btn { width: 100%; } }
+.backup-acts { display: flex; gap: 8px; flex-wrap: wrap; }
+@media (max-width: 600px) {
+  /* الهاتف: الزران تحت بعض بعرض البطاقة وبحجم أكبر */
+  .backup-acts { width: 100%; display: grid; grid-template-columns: 1fr; gap: 10px; }
+  .backup-acts .btn { width: 100%; justify-content: center; min-height: 54px; padding-inline: 8px; font-size: 15px; font-weight: 700; border-radius: 14px; }
+  .backup-acts .btn svg { width: 20px; height: 20px; }
+  /* مسافة تحت آخر بطاقة حتى لا يغطيها زر القائمة */
+  .backup-card { margin-bottom: 40px; }
+}
 
 /* ===== ألبوم العائلة: فسيفساء ===== */
 .gallery { padding: 8px; }

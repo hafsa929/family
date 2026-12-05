@@ -143,7 +143,7 @@
             <h2>نسخة احتياطية</h2>
             <p class="muted small"><b>تحميل النسخة</b>: ملف لاسترجاع كل بيانات الصندوق عند الحاجة، حمّله مرة كل شهر واحفظه في مكان آمن. <b>تصدير Excel</b>: نفس البيانات في جداول تفتحها وتراجعها في Excel. لا ترسل أياً منهما لأحد لأنهما يحتويان بيانات الأعضاء المصرفية.</p>
         </div>
-        <div class="row" style="gap:8px;flex-wrap:wrap">
+        <div class="backup-acts">
             <a class="btn btn-ghost" href="{{ route('export.excel') }}">@include('partials.icon', ['name' => 'file']) تصدير Excel</a>
             <a class="btn btn-primary" href="{{ route('backup') }}">@include('partials.icon', ['name' => 'down']) تحميل النسخة</a>
         </div>
