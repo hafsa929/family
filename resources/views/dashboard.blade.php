@@ -93,6 +93,36 @@
         @endif
     </section>
 
+    @if ($loans->isNotEmpty())
+        @php $lateLoans = $loans->filter(fn ($l) => $l->isOverdue()); @endphp
+        <section class="card">
+            <div class="card-head">
+                <div>
+                    <h2>السلف القائمة</h2>
+                    <div class="muted small">عند الأعضاء <b class="num">@money($loans->sum(fn ($l) => $l->remaining()))</b> د.ل@if ($lateLoans->isNotEmpty()) · <span style="color:var(--bad)">متأخرة <b class="num">{{ $lateLoans->count() }}</b></span>@endif</div>
+                </div>
+                <a class="link small" href="{{ route('finance') }}">إدارة السلف</a>
+            </div>
+            <ul class="list">
+                @foreach ($loans->sortByDesc(fn ($l) => $l->overdue())->take(5) as $l)
+                    <li class="item">
+                        <a href="{{ route('members.statement', $l->user_id) }}" class="avatar">{{ mb_substr(trim(preg_replace('/^(عبد\s*)?(ال)?/u', '', trim($l->user->name ?? ''))), 0, 1) }}</a>
+                        <a href="{{ route('members.statement', $l->user_id) }}" class="body">
+                            <div class="title">{{ $l->user->name ?? '—' }}</div>
+                            <div class="sub"><span class="badge b-{{ $l->statusKey() }}">{{ $l->statusLabel() }}</span>
+                                @if ($l->isOverdue()) متأخر <span class="num">@money($l->overdue())</span> د.ل @endif
+                            </div>
+                        </a>
+                        <div class="end">
+                            <div class="due-amount num">@money($l->remaining())</div>
+                            <div class="sub">د.ل متبقي</div>
+                        </div>
+                    </li>
+                @endforeach
+            </ul>
+        </section>
+    @endif
+
     <section class="card">
         <div class="card-head">
             <div>

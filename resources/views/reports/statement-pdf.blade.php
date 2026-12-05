@@ -67,6 +67,28 @@
         </tbody>
     </table>
 
+    @if ($loans->isNotEmpty())
+        <h2 class="doc-h">السلف</h2>
+        <table class="grid-t">
+            <thead><tr><th>#</th><th>التاريخ</th><th>السبب</th><th>طريقة الإرجاع</th><th>المبلغ</th><th>المسدد</th><th>المتبقي</th><th>الحالة</th></tr></thead>
+            <tbody>
+                @foreach ($loans as $l)
+                    <tr>
+                        <td class="num">{{ $loop->iteration }}</td>
+                        <td class="num" dir="ltr" style="text-align:right;white-space:nowrap">{{ $l->issued_at?->format('Y-m-d') }}</td>
+                        <td class="wrap">{{ $l->reason }}</td>
+                        <td class="wrap">{{ $l->planLabel() }}</td>
+                        <td class="num">@money2($l->amount)</td>
+                        <td class="num">@money2($l->paid())</td>
+                        <td class="num">@money2($l->remaining())</td>
+                        <td><span class="st st-{{ $l->statusKey() }}">{{ $l->statusLabel() }}</span></td>
+                    </tr>
+                @endforeach
+            </tbody>
+            <tfoot><tr><td colspan="4">الإجمالي (د.ل)</td><td class="num">@money2($loans->sum('amount'))</td><td class="num">@money2($loans->sum(fn ($l) => $l->paid()))</td><td class="num">@money2($loans->sum(fn ($l) => $l->remaining()))</td><td></td></tr></tfoot>
+        </table>
+    @endif
+
     @if ($spent->isNotEmpty())
         <h2 class="doc-h">مصروفات من رصيد العضو</h2>
         <table class="grid-t">

@@ -21,45 +21,13 @@ return new class extends Migration
         'نوفمبر' => 11, 'ديسمبر' => 12,
     ];
 
+    /**
+     * أُوقف بطلب صاحب المنظومة: الحركات القديمة تبقى كما هي دون تنظيف.
+     * (الرجوع down() يبقى كما هو لاستعادة البيانات إن كان قد شُغّل سابقاً)
+     */
     public function up(): void
     {
-        if (! Schema::hasTable('transactions_description_backup')) {
-            Schema::create('transactions_description_backup', function (Blueprint $table) {
-                $table->unsignedBigInteger('id')->primary();
-                $table->text('description')->nullable();
-            });
-        }
-
-        // حالة كل شهر الآن: هل هو مسدد جزئياً؟
-        $partial = [];
-        foreach (DB::table('contributions')->get(['user_id', 'month', 'paid_amount', 'expected_amount']) as $c) {
-            $partial[$c->user_id][$c->month] = (float) $c->paid_amount > 0 && (float) $c->paid_amount < (float) $c->expected_amount;
-        }
-
-        $txs = DB::table('transactions')->where('type', 'deposit')
-            ->whereIn('reference_type', ['bulk_payment', 'legacy_fill'])->get(['id', 'user_id', 'description']);
-
-        foreach ($txs as $t) {
-            $months = $this->monthsOf((string) $t->description);
-            if (! $months) {
-                continue; // صيغة غير معروفة: تبقى كما هي
-            }
-
-            $map = [];
-            foreach ($months as $m) {
-                $map[$m] = $partial[$t->user_id][$m] ?? false;
-            }
-            $text = Format::paymentPhrase($map);
-
-            if ($text === $t->description) {
-                continue;
-            }
-
-            if (! DB::table('transactions_description_backup')->where('id', $t->id)->exists()) {
-                DB::table('transactions_description_backup')->insert(['id' => $t->id, 'description' => $t->description]);
-            }
-            DB::table('transactions')->where('id', $t->id)->update(['description' => $text]);
-        }
+        //
     }
 
     /** الأشهر المذكورة في البيان بصيغة YYYY-MM (صيغة النظام القديم أو أول نسخة من المنظومة الجديدة) */

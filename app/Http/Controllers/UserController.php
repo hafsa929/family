@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Models\Contribution;
 use App\Models\Expense;
+use App\Models\Loan;
 use App\Models\Transaction;
 use App\Models\User;
 use Illuminate\Http\Request;
@@ -106,6 +107,7 @@ class UserController extends Controller
             'spent' => $spent,
             'received' => $received,
             'balance' => round($contributions->sum('paid_amount') - $spent->sum('amount'), 2),
+            'loans' => Loan::with('payments')->where('user_id', $member->id)->orderBy('issued_at')->orderBy('id')->get(),
         ];
     }
 

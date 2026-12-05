@@ -104,6 +104,40 @@
         </div>
     </section>
 
+    {{-- السلف --}}
+    @if ($loans->isNotEmpty())
+        <section class="card">
+            <div class="card-head"><h2>السلف</h2><span class="muted small">متبقي <b class="num">@money2($loans->sum(fn ($l) => $l->remaining()))</b> د.ل</span></div>
+            <div class="table-wrap">
+                <table class="doc-table">
+                    <thead><tr><th>التاريخ</th><th>السبب</th><th>طريقة الإرجاع</th><th>المبلغ</th><th>المسدد</th><th>المتبقي</th><th>الحالة</th></tr></thead>
+                    <tbody>
+                        @foreach ($loans as $l)
+                            <tr>
+                                <td class="num" style="white-space:nowrap">{{ $l->issued_at?->format('Y-m-d') }}</td>
+                                <td style="min-width:140px">{{ $l->reason }}</td>
+                                <td style="min-width:150px">{{ $l->planLabel() }}</td>
+                                <td class="num" style="white-space:nowrap">@money2($l->amount)</td>
+                                <td class="num" style="white-space:nowrap">@money2($l->paid())</td>
+                                <td class="num" style="white-space:nowrap">@money2($l->remaining())</td>
+                                <td><span class="badge b-{{ $l->statusKey() }}">{{ $l->statusLabel() }}</span></td>
+                            </tr>
+                            @foreach ($l->payments as $p)
+                                <tr class="sub-row">
+                                    <td class="num" style="white-space:nowrap">{{ $p->paid_at?->format('Y-m-d') }}</td>
+                                    <td colspan="2">↳ تسديد {{ \App\Support\Format::method($p->payment_method) }}</td>
+                                    <td></td>
+                                    <td class="num" style="white-space:nowrap">@money2($p->amount)</td>
+                                    <td colspan="2"></td>
+                                </tr>
+                            @endforeach
+                        @endforeach
+                    </tbody>
+                </table>
+            </div>
+        </section>
+    @endif
+
     {{-- مصروفات من رصيد العضو --}}
     @if ($spent->isNotEmpty())
         <section class="card">

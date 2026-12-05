@@ -32,24 +32,13 @@ return new class extends Migration
 
     private const LEGACY = '/الأشهر\s*\(([\d\s\-]+)\)\s*من\s*(?:سنة\s*)?(\d{4})/u';
 
+    /**
+     * أُوقف بطلب صاحب المنظومة: الحركات القديمة تبقى كما هي دون تنظيف.
+     * (الرجوع down() يبقى كما هو لاستعادة البيانات إن كان قد شُغّل سابقاً)
+     */
     public function up(): void
     {
-        $this->backup();
-
-        // سطور التسوية من النسخة السابقة لهذا الإصلاح (إن وُجدت) لم تعد مطلوبة
-        DB::table('transactions')->where('reference_type', 'reconcile')->delete();
-
-        $paid = [];
-        foreach (DB::table('contributions')->get(['user_id', 'month', 'paid_amount', 'updated_at']) as $c) {
-            $paid[$c->user_id][$c->month] = $c;
-        }
-
-        $deposits = DB::table('transactions')->where('type', 'deposit')
-            ->orderBy('created_at')->orderBy('id')->get()->groupBy('user_id');
-
-        foreach ($paid + array_fill_keys($deposits->keys()->all(), []) as $userId => $_) {
-            $this->cleanMember((int) $userId, $paid[$userId] ?? [], $deposits[$userId] ?? collect());
-        }
+        //
     }
 
     private function cleanMember(int $userId, array $months, $txs): void

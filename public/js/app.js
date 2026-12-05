@@ -112,9 +112,11 @@
   // مشاركة: قائمة مشاركة الهاتف إن وجدت، وإلا واتساب
   window.shareLink = (url, text) => {
     if (navigator.share) {
-      navigator.share({ title: text, text, url }).catch(() => {});
+      const data = { text };
+      if (url) data.url = url;
+      navigator.share(data).catch(() => {});
     } else {
-      window.open('https://wa.me/?text=' + encodeURIComponent(text + '\n' + url), '_blank');
+      window.open('https://wa.me/?text=' + encodeURIComponent(url ? text + '\n' + url : text), '_blank');
     }
   };
   document.addEventListener('click', (e) => {

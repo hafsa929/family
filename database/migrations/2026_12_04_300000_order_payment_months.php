@@ -25,25 +25,13 @@ return new class extends Migration
         'نوفمبر' => 11, 'ديسمبر' => 12,
     ];
 
+    /**
+     * أُوقف بطلب صاحب المنظومة: الحركات القديمة تبقى كما هي دون تنظيف.
+     * (الرجوع down() يبقى كما هو لاستعادة البيانات إن كان قد شُغّل سابقاً)
+     */
     public function up(): void
     {
-        if (! Schema::hasTable('transactions_description_backup')) {
-            Schema::create('transactions_description_backup', function (Blueprint $table) {
-                $table->unsignedBigInteger('id')->primary();
-                $table->text('description')->nullable();
-            });
-        }
-
-        $contribs = DB::table('contributions')->where('paid_amount', '>', 0)
-            ->orderBy('month')->get(['user_id', 'month', 'paid_amount', 'expected_amount'])->groupBy('user_id');
-
-        $txs = DB::table('transactions')->where('type', 'deposit')
-            ->whereIn('reference_type', ['bulk_payment', 'legacy_fill'])
-            ->orderBy('created_at')->orderBy('id')->get()->groupBy('user_id');
-
-        foreach ($txs as $userId => $list) {
-            $this->orderMember($list, $contribs[$userId] ?? collect());
-        }
+        //
     }
 
     private function orderMember($txs, $contribs): void

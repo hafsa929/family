@@ -9,7 +9,7 @@
                     @include('partials.icon', ['name' => $in ? 'down' : 'up'])
                 </div>
                 <div class="body">
-                    <div class="title">{{ $t->type === 'withdraw' ? 'مصروف' : ($t->user->name ?? '—') }}</div>
+                    <div class="title">{{ $t->reference_type === 'loan' ? 'سلفة · '.($t->user->name ?? '—') : ($t->type === 'withdraw' ? 'مصروف' : ($t->user->name ?? '—')) }}</div>
                     <div class="sub">{{ \Illuminate\Support\Str::limit($t->description, 90) }}</div>
                 </div>
                 <div class="end">

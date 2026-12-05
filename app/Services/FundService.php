@@ -4,6 +4,8 @@ namespace App\Services;
 
 use App\Models\Contribution;
 use App\Models\Expense;
+use App\Models\Loan;
+use App\Models\LoanPayment;
 use App\Models\Transaction;
 use Illuminate\Support\Collection;
 
@@ -15,13 +17,28 @@ class FundService
     public function summary(): array
     {
         $revenues = (float) Contribution::sum('paid_amount');
-        $expenses = (float) Transaction::where('type', 'withdraw')->sum('amount');
+        // المصروفات فقط (السلف لها حساب منفصل لأنها تُرجع)
+        $expenses = (float) Transaction::where('type', 'withdraw')
+            ->where(fn ($q) => $q->whereNull('reference_type')->orWhere('reference_type', '!=', 'loan'))
+            ->sum('amount');
+        $loansOut = $this->loansOutstanding();
 
         return [
             'revenues' => $revenues,
             'expenses' => $expenses,
-            'balance' => round($revenues - $expenses, 2),
+            'loans' => $loansOut,
+            // الرصيد النقدي الموجود فعلاً = الإيرادات − المصروفات − السلف التي لم تُرجع بعد
+            'balance' => round($revenues - $expenses - $loansOut, 2),
         ];
+    }
+
+    /** مجموع السلف التي ما زالت عند الأعضاء */
+    public function loansOutstanding(): float
+    {
+        $issued = (float) Loan::sum('amount');
+        $repaid = (float) LoanPayment::sum('amount');
+
+        return max(0, round($issued - $repaid, 2));
     }
 
     /**

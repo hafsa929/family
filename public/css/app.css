@@ -905,3 +905,10 @@ div.filter-panel .input { padding-inline: 10px; font-size: 14px; }
 
 /* الأزرار لا ترث الخط افتراضياً في المتصفح */
 button, input, select, textarea { font-family: inherit; }
+
+/* ===== السلف ===== */
+.loan-item { align-items: flex-start; }
+.loan-item .title { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.loan-item .body { min-width: 0; }
+.loan-item .end { flex: none; text-align: left; }
+.doc-table .sub-row td { background: var(--soft); color: var(--ink-2); font-size: 13px; padding-top: 6px; padding-bottom: 6px; }

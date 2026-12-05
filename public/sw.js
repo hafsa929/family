@@ -1,10 +1,10 @@
 // عامل الخدمة: يحفظ الملفات الثابتة فقط (التصميم والأيقونات والصور)
 // صفحات المنظومة لا تُحفظ أبداً، لأنها تحتوي بيانات مالية ويجب أن تكون محدّثة دائماً.
-const VERSION = 'takaful-v6';
+const VERSION = 'takaful-v7';
 const STATIC = [
   '/offline.html',
-  '/css/app.css?v=17',
-  '/js/app.js?v=16',
+  '/css/app.css?v=18',
+  '/js/app.js?v=18',
   '/icons/icon-192.png',
   '/icons/apple-touch-icon.png',
 ];

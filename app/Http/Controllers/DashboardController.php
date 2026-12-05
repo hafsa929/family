@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Support\Format;
 use App\Models\Contribution;
 use App\Models\Expense;
+use App\Models\Loan;
 use App\Models\Transaction;
 use App\Models\User;
 use App\Services\FundService;
@@ -37,6 +38,7 @@ class DashboardController extends Controller
             'transactionsToday' => Transaction::whereBetween('created_at', [Format::now()->startOfDay()->utc(), Format::now()->endOfDay()->utc()])->count(),
             'recent' => Transaction::with('user:id,name')->latest()->take(5)->get(),
             'album' => Album::images(),
+            'loans' => Loan::with('user:id,name')->withSum('payments as paid_sum', 'amount')->open()->orderBy('due_date')->get(),
         ]);
     }
 }

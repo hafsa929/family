@@ -64,7 +64,7 @@
 </button>
 
 @stack('dialogs')
-<script src="{{ asset('js/app.js') }}?v=16" defer></script>
+<script src="{{ asset('js/app.js') }}?v=18" defer></script>
 @stack('scripts')
 </body>
 </html>

@@ -4,6 +4,7 @@ use App\Http\Controllers\Auth\LoginController;
 use App\Http\Controllers\ContributionController;
 use App\Http\Controllers\DashboardController;
 use App\Http\Controllers\FinanceController;
+use App\Http\Controllers\LoanController;
 use App\Http\Controllers\UserController;
 use Illuminate\Support\Facades\Route;
 
@@ -26,6 +27,7 @@ Route::middleware(['signed', 'throttle:30,1'])->prefix('share')->group(function 
     Route::get('/statement/{member}', [UserController::class, 'sharedStatement'])->name('share.statement');
     Route::get('/report/{period}/{value}', [ContributionController::class, 'shared'])->where($period)->name('share.report');
     Route::get('/expenses', [FinanceController::class, 'sharedExpenses'])->name('share.expenses');
+    Route::get('/loans', [LoanController::class, 'shared'])->name('share.loans');
 });
 
 /*
@@ -59,6 +61,12 @@ Route::middleware(['auth', 'admin'])->group(function () use ($period) {
     Route::post('/finance/expenses', [FinanceController::class, 'store'])->name('expenses.store');
     Route::get('/finance/expenses/print', [FinanceController::class, 'printExpenses'])->name('expenses.print');
     Route::get('/finance/backup', [FinanceController::class, 'backup'])->name('backup');
+    Route::get('/finance/export', [FinanceController::class, 'exportExcel'])->name('export.excel');
+
+    // السلف
+    Route::post('/finance/loans', [LoanController::class, 'store'])->name('loans.store');
+    Route::post('/finance/loans/{loan}/pay', [LoanController::class, 'pay'])->name('loans.pay');
+    Route::get('/finance/loans/print', [LoanController::class, 'print'])->name('loans.print');
 
     // الروابط القديمة
     Route::redirect('/tables', '/members');

@@ -4,9 +4,13 @@ namespace App\Http\Controllers;
 
 use App\Support\Format;
 use App\Models\Expense;
+use App\Models\Contribution;
+use App\Models\Loan;
+use App\Models\LoanPayment;
 use App\Models\Transaction;
 use App\Models\User;
 use App\Services\FundService;
+use App\Support\XlsxWriter;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
@@ -28,6 +32,10 @@ class FinanceController extends Controller
             // للقوائم في نافذة المصروف: الاسم والرصيد المتاح لكل عضو
             'members' => $members->map(fn ($m) => ['id' => $m->id, 'name' => $m->name, 'balance' => $balances[$m->id] ?? 0]),
             'shareExpenses' => self::expensesShareLink(),
+            'loans' => Loan::with('user:id,name,phone')->withSum('payments as paid_sum', 'amount')
+                ->open()->orderBy('due_date')->get(),
+            'settledCount' => Loan::whereNotNull('settled_at')->count(),
+            'shareLoans' => LoanController::shareLink(),
         ]);
     }
 
@@ -42,7 +50,7 @@ class FinanceController extends Controller
      */
     public function backup()
     {
-        $tables = ['users', 'contributions', 'transactions', 'expenses', 'migrations'];
+        $tables = ['users', 'contributions', 'transactions', 'expenses', 'loans', 'loan_payments', 'migrations'];
         $filename = 'family-backup-'.Format::now()->format('Y-m-d').'.sql';
 
         return response()->streamDownload(function () use ($tables) {
@@ -74,6 +82,97 @@ class FinanceController extends Controller
 
             echo "SET FOREIGN_KEY_CHECKS=1;\n";
         }, $filename, ['Content-Type' => 'application/sql; charset=UTF-8']);
+    }
+
+    /**
+     * تصدير Excel للقراءة والمراجعة (ليس للاسترجاع: الاسترجاع يكون من نسخة SQL).
+     * ورقة لكل قسم، بلا كلمات مرور.
+     */
+    public function exportExcel(FundService $fund)
+    {
+        $f = fn ($v) => round((float) $v, 2);
+        $date = fn ($d) => $d ? Format::local($d)->format('Y-m-d') : '';
+        $summary = $fund->summary();
+
+        $members = User::members()->orderBy('id')->get();
+        $paid = Contribution::selectRaw('user_id, SUM(expected_amount) e, SUM(paid_amount) p')->groupBy('user_id')->get()->keyBy('user_id');
+        $balances = $fund->memberBalances($members->pluck('id'));
+        $loans = Loan::with('user:id,name')->withSum('payments as paid_sum', 'amount')->orderBy('issued_at')->orderBy('id')->get();
+        $loanLeft = $loans->groupBy('user_id')->map(fn ($l) => $l->sum(fn ($x) => $x->remaining()));
+        $names = $members->pluck('name', 'id');
+
+        $xlsx = new XlsxWriter();
+
+        $xlsx->addSheet('ملخص', ['البند', 'القيمة'], [
+            ['تاريخ التصدير', Format::now()->format('Y-m-d h:i A')],
+            ['عدد الأعضاء', $members->count()],
+            ['إجمالي الإيرادات (د.ل)', $f($summary['revenues'])],
+            ['إجمالي المصروفات (د.ل)', $f($summary['expenses'])],
+            ['سلف عند الأعضاء (د.ل)', $f($summary['loans'])],
+            ['الرصيد الحالي (د.ل)', $f($summary['balance'])],
+        ], [28, 22]);
+
+        $xlsx->addSheet('الأعضاء',
+            ['#', 'الاسم', 'الهاتف', 'الحالة', 'المصرف', 'رقم الحساب', 'IBAN', 'المطلوب', 'المدفوع', 'المتبقي', 'الرصيد المتاح للصرف', 'سلفة متبقية'],
+            $members->values()->map(fn ($m, $i) => [
+                $i + 1, $m->name, $m->phone, $m->status === 'active' ? 'نشط' : 'متوقف',
+                $m->bank_name, $m->account_number, $m->iban,
+                $f($paid[$m->id]->e ?? 0), $f($paid[$m->id]->p ?? 0), $f(($paid[$m->id]->e ?? 0) - ($paid[$m->id]->p ?? 0)),
+                $f($balances[$m->id] ?? 0), $f($loanLeft[$m->id] ?? 0),
+            ])->all(),
+            [5, 26, 14, 9, 16, 18, 28, 12, 12, 12, 18, 13]);
+
+        $xlsx->addSheet('الاشتراكات',
+            ['العضو', 'الشهر', 'المطلوب', 'المدفوع', 'المتبقي', 'الحالة'],
+            Contribution::orderBy('month')->orderBy('user_id')->get()->map(fn ($c) => [
+                $names[$c->user_id] ?? '—', Format::month($c->month),
+                $f($c->expected_amount), $f($c->paid_amount), $f($c->expected_amount - $c->paid_amount),
+                Format::statusLong($c->status),
+            ])->all(),
+            [26, 16, 12, 12, 12, 16]);
+
+        $types = ['loan' => 'سلفة', 'loan_payment' => 'تسديد سلفة', 'adjustment' => 'تعديل', 'expense' => 'مصروف', 'member_expense' => 'صرف من رصيد عضو'];
+        $xlsx->addSheet('الحركة المالية',
+            ['التاريخ', 'العضو', 'النوع', 'المبلغ', 'طريقة الدفع', 'البيان'],
+            Transaction::with('user:id,name,is_admin')->orderBy('created_at')->orderBy('id')->get()->map(fn ($t) => [
+                Format::local($t->created_at)->format('Y-m-d h:i A'),
+                $t->user && ! $t->user->is_admin ? $t->user->name : '—',
+                $types[$t->reference_type] ?? ($t->type === 'withdraw' ? 'مصروف' : 'دفع اشتراك'),
+                $f($t->type === 'withdraw' ? -abs($t->amount) : $t->amount),
+                $t->payment_method ? Format::method($t->payment_method) : '',
+                $t->description,
+            ])->all(),
+            [20, 24, 16, 12, 14, 60]);
+
+        $xlsx->addSheet('المصروفات',
+            ['التاريخ', 'يُصرف من', 'المستفيد', 'السبب', 'المبلغ'],
+            Expense::with('member:id,name')->orderBy('date')->orderBy('id')->get()->map(fn ($x) => [
+                $x->date?->format('Y-m-d'), $x->sourceLabel(), $x->beneficiary, $x->reason, $f($x->amount),
+            ])->all(),
+            [13, 24, 24, 44, 12]);
+
+        $xlsx->addSheet('السلف',
+            ['العضو', 'تاريخ السلفة', 'السبب', 'طريقة الإرجاع', 'المبلغ', 'المسدد', 'المتبقي', 'المتأخر', 'الحالة'],
+            $loans->map(fn ($l) => [
+                $l->user?->name, $l->issued_at?->format('Y-m-d'), $l->reason, $l->planLabel(),
+                $f($l->amount), $f($l->paid()), $f($l->remaining()), $f($l->overdue()), $l->statusLabel(),
+            ])->all(),
+            [24, 13, 34, 36, 12, 12, 12, 12, 10]);
+
+        $xlsx->addSheet('تسديدات السلف',
+            ['التاريخ', 'العضو', 'المبلغ', 'طريقة الدفع'],
+            LoanPayment::with('loan.user:id,name')->orderBy('paid_at')->orderBy('id')->get()->map(fn ($p) => [
+                $p->paid_at?->format('Y-m-d'), $p->loan?->user?->name, $f($p->amount),
+                $p->payment_method ? Format::method($p->payment_method) : '',
+            ])->all(),
+            [13, 24, 12, 14]);
+
+        $path = tempnam(sys_get_temp_dir(), 'xlsx');
+        $xlsx->save($path);
+
+        return response()->download($path, 'صندوق-التكافل-'.Format::now()->format('Y-m-d').'.xlsx', [
+            'Content-Type' => 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+        ])->deleteFileAfterSend();
     }
 
     public function printExpenses(FundService $fund)
